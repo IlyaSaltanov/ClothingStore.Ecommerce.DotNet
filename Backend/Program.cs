@@ -22,33 +22,27 @@ var app = builder.Build();
 app.UseSwagger();
 app.UseSwaggerUI();
 
-// var products = new List<Product>
-// {
-//     new(1, "Куртка «Север»", 12990m),
-//     new(2, "Вейдерсы Pro", 8490m)
-// };
+IResult GetAllProducts(ApplicationDbContext database)
+{
+    List<Product> products = database.Products.ToList();
+    return Results.Ok(products);
+}
 
-// IReadOnlyList<Product> GetAllProducts()
-// {
-//     return products;
-// }
+IResult GetProductById(Guid id, ApplicationDbContext database)
+{
+    Product? product = database.Products.Find(id);
 
-// IResult GetProductById(int id)
-// {
-//     foreach (Product product in products)
-//     {
-//         if (product.Id == id)
-//         {
-//             return Results.Ok(product);
-//         }
-//     }
+    if (product is null)
+    {
+        return Results.NotFound();
+    }
 
-//     return Results.NotFound();
-// }
+    return Results.Ok(product);
+}
 
 IResult CreateProduct(CreateProductRequest request, ApplicationDbContext database)
 {
-    Product product = new Product(0, request.Name, request.Price);
+    Product product = new Product(request.Name, request.Price, request.Category, request.Inventory);
 
     database.Products.Add(product);
     database.SaveChanges();
@@ -56,9 +50,8 @@ IResult CreateProduct(CreateProductRequest request, ApplicationDbContext databas
     return Results.Created($"/api/products/{product.Id}", product);
 }
 
-// app.MapGet("/api/products", GetAllProducts);
-// app.MapGet("/api/products/{id:int}", GetProductById);
-
+app.MapGet("/api/products", GetAllProducts);
+app.MapGet("/api/products/{id:guid}", GetProductById);
 app.MapPost("/api/products", CreateProduct);
 
 app.Run();

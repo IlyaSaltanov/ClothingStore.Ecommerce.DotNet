@@ -3,11 +3,11 @@ namespace ClothingStore.Api.Models;
 public class Product
 {
     public Guid Id { get; set; }
-    public string Name { get; set; } = name;
-    public decimal Price { get; set; } = price;
-    public string Category { get; set; } = category;
-    public int Inventory { get; set; } = inventory;
-    public DateTimeOffset CreatedAt { get; set; } = createdAt;
+    public string Name { get; set; } = null!;
+    public decimal Price { get; set; }
+    public string Category { get; set; } = null!;
+    public int Inventory { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
 
     public Product(string name, decimal price, string category, int inventory)
     {
@@ -25,11 +25,11 @@ public class Product
 public class User
 {
     public Guid Id { get; set; }
-    public string Name { get; set; } = name;
-    public string Email { get; set; } = email;
-    public string PasswordHash { get; set; } = passwordHash;
-    public string? Address { get; set; } = address;
-    public DateTimeOffset CreatedAt { get; set; } = createdAt;
+    public string Name { get; set; } = null!;
+    public string Email { get; set; } = null!;
+    public string PasswordHash { get; set; } = null!;
+    public string? Address { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
 
     public User(string name, string email, string passwordHash, string? address = null)
     {
@@ -48,9 +48,9 @@ public class Order
 {
     public Guid Id { get; set; }
     public Guid UserId { get; set; }
-    public decimal Total { get; set; } = total;
-    public string Status { get; set; } = status;
-    public DateTimeOffset CreatedAt { get; set; } = createdAt;
+    public decimal Total { get; set; }
+    public string Status { get; set; } = null!;
+    public DateTimeOffset CreatedAt { get; set; }
 
     public Order(Guid userId, decimal total, string status = "Pending")
     {
@@ -67,10 +67,10 @@ public class Order
 public class OrderItem
 {
     public long Id { get; set; }
-    public Guid OrderId { get; set; } = orderId;
-    public Guid ProductId { get; set; } = productId;
-    public int Quantity { get; set; } = quantity;
-    public decimal UnitPrice { get; set; } = unitPrice;
+    public Guid OrderId { get; set; }
+    public Guid ProductId { get; set; }
+    public int Quantity { get; set; }
+    public decimal UnitPrice { get; set; }
 
     public OrderItem(Guid orderId, Guid productId, int quantity, decimal unitPrice)
     {
@@ -86,9 +86,9 @@ public class OrderItem
 public class ProductImage
 {
     public long Id { get; set; }
-    public Guid ProductId { get; set; } = productId;
-    public string ImageUrl { get; set; } = imageUrl;
-    public short SortOrder { get; set; } = sortOrder;
+    public Guid ProductId { get; set; }
+    public string ImageUrl { get; set; } = null!;
+    public short SortOrder { get; set; }
 
     public ProductImage(Guid productId, string imageUrl, short sortOrder = 0)
     {
@@ -103,8 +103,8 @@ public class ProductImage
 public class Cart
 {
     public Guid Id { get; set; }
-    public Guid UserId { get; set; } = userId;
-    public DateTimeOffset UpdatedAt { get; set; } = updatedAt;
+    public Guid UserId { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
 
     public Cart(Guid userId)
     {
@@ -119,9 +119,9 @@ public class Cart
 public class CartItem
 {
     public long Id { get; set; }
-    public Guid CartId { get; set; } = cartId;
-    public Guid ProductId { get; set; } = productId;
-    public int Quantity { get; set; } = quantity;
+    public Guid CartId { get; set; }
+    public Guid ProductId { get; set; }
+    public int Quantity { get; set; }
 
     public CartItem(Guid cartId, Guid productId, int quantity)
     {
@@ -136,12 +136,12 @@ public class CartItem
 public class Payment
 {
     public Guid Id { get; set; }
-    public Guid OrderId { get; set; } = orderId;
-    public decimal Amount { get; set; } = amount;
-    public string Status { get; set; } = status;
-    public string Method { get; set; } = method;
-    public string? TransactionId { get; set; } = transactionId;
-    public DateTimeOffset PaidAt { get; set; } = paidAt;
+    public Guid OrderId { get; set; }
+    public decimal Amount { get; set; }
+    public string Status { get; set; } = null!;
+    public string Method { get; set; } = null!;
+    public string? TransactionId { get; set; }
+    public DateTimeOffset PaidAt { get; set; }
 
     public Payment(Guid orderId, decimal amount, string method, string status = "Completed", string? transactionId = null)
     {
@@ -160,11 +160,11 @@ public class Payment
 public class Review
 {
     public Guid Id { get; set; }
-    public Guid UserId { get; set; } = userId;
-    public Guid ProductId { get; set; } = productId;
-    public short Rating { get; set; } = rating;
-    public string? Comment { get; set; } = comment;
-    public DateTimeOffset CreatedAt { get; set; } = createdAt;
+    public Guid UserId { get; set; }
+    public Guid ProductId { get; set; }
+    public short Rating { get; set; }
+    public string? Comment { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
 
     public Review(Guid userId, Guid productId, short rating, string? comment = null)
     {
