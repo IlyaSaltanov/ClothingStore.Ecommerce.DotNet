@@ -1,7 +1,7 @@
 import type { Category } from "./contract";
 
 export type SearchParams = Record<string, string | string[] | undefined>;
-export const facetNames = ["gender", "size", "color", "season", "priceMin", "priceMax"] as const;
+export const facetNames = ["style", "gender", "size", "color", "season", "priceMin", "priceMax"] as const;
 export type Collection = "new" | "popular";
 
 export function getQuery(params: SearchParams) {

@@ -27,6 +27,14 @@ export function LoginForm() {
   );
 }
 
+function SelectChevron() {
+  return (
+    <svg className="select-chevron" width="12" height="8" viewBox="0 0 12 8" fill="none" aria-hidden="true">
+      <path d="M1.5 1.75L6 6.25L10.5 1.75" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function TaxonomyForm({ kind, categories = [] }: { kind: "styles" | "categories"; categories?: Category[] }) {
   const [error, action, pending] = useActionState(submitTaxonomy.bind(null, kind), null);
   const [name, setName] = useState("");
@@ -38,10 +46,13 @@ export function TaxonomyForm({ kind, categories = [] }: { kind: "styles" | "cate
       <label>Адрес в каталоге<input name="slug" required value={slug} onChange={(event) => setSlug(event.target.value)} pattern="[a-z0-9]+(?:\x2d[a-z0-9]+)*" aria-describedby="slug-hint" /><small id="slug-hint">Строчные латинские буквы, цифры и дефис.</small></label>
       {kind === "categories" && (
         <label><span id="parent-category-label">Родительская категория</span>
-          <select name="parentId" aria-labelledby="parent-category-label" value={parentId} onChange={(event) => setParentId(event.target.value)}>
-            <option value="">Нет</option>
-            {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-          </select>
+          <span className="select-wrap">
+            <select name="parentId" aria-labelledby="parent-category-label" value={parentId} onChange={(event) => setParentId(event.target.value)}>
+              <option value="">Нет</option>
+              {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+            </select>
+            <SelectChevron />
+          </span>
         </label>
       )}
       <ActionError error={error} />
@@ -102,23 +113,32 @@ export function ProductForm({ product, categories, styles }: { product?: Product
           <label>Цена, ₽<input name="price" type="number" min="0.01" step="any" required value={draft.price} onChange={(event) => set("price", event.target.value)} /></label>
           <label>Старая цена, ₽<input name="oldPrice" type="number" min="0" step="any" value={draft.oldPrice} onChange={(event) => set("oldPrice", event.target.value)} /></label>
           <label><span id="product-category-label">Категория</span>
-            <select name="categoryId" aria-labelledby="product-category-label" required value={draft.categoryId} onChange={(event) => set("categoryId", event.target.value)}>
-              <option value="">Выберите категорию</option>
-              {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-            </select>
+            <span className="select-wrap">
+              <select name="categoryId" aria-labelledby="product-category-label" required value={draft.categoryId} onChange={(event) => set("categoryId", event.target.value)}>
+                <option value="">Выберите категорию</option>
+                {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+              </select>
+              <SelectChevron />
+            </span>
           </label>
           <label>Цвет<input name="color" required value={draft.color} onChange={(event) => set("color", event.target.value)} /></label>
           <label><span id="product-gender-label">Пол</span>
-            <select name="gender" aria-labelledby="product-gender-label" required value={draft.gender} onChange={(event) => set("gender", event.target.value)}>
-              <option value="">Выберите пол</option>
-              {Object.entries(genderLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
+            <span className="select-wrap">
+              <select name="gender" aria-labelledby="product-gender-label" required value={draft.gender} onChange={(event) => set("gender", event.target.value)}>
+                <option value="">Выберите пол</option>
+                {Object.entries(genderLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+              <SelectChevron />
+            </span>
           </label>
           <label><span id="product-season-label">Сезон</span>
-            <select name="season" aria-labelledby="product-season-label" required value={draft.season} onChange={(event) => set("season", event.target.value)}>
-              <option value="">Выберите сезон</option>
-              {Object.entries(seasonLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
+            <span className="select-wrap">
+              <select name="season" aria-labelledby="product-season-label" required value={draft.season} onChange={(event) => set("season", event.target.value)}>
+                <option value="">Выберите сезон</option>
+                {Object.entries(seasonLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+              <SelectChevron />
+            </span>
           </label>
           <label className="check-label full"><input name="isNew" type="checkbox" checked={draft.isNew} onChange={(event) => set("isNew", event.target.checked)} /> Показывать в новинках</label>
         </div>

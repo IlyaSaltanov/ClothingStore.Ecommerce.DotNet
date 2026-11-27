@@ -44,7 +44,8 @@ export function ProductPhoto({ url, alt, sizes, preload = false }: { url: string
   return <Image src={src} alt={alt} fill sizes={sizes} preload={preload} unoptimized={!src.startsWith("/")} />;
 }
 
-export function ProductGrid({ products }: { products: ProductCard[] }) {
+export function ProductGrid({ products }: { products: (ProductCard & { previewImageUrl?: string })[] }) {
+  const sizes = "(max-width: 580px) 46vw, (max-width: 1023px) 30vw, 21vw";
   return (
     <ul className="product-grid">
       {products.map((product) => (
@@ -52,7 +53,12 @@ export function ProductGrid({ products }: { products: ProductCard[] }) {
           <article className="product-card">
             <Link className="product-card-link" href={`/products/${product.id}`}>
               <div className="product-plate">
-                <ProductPhoto url={product.imageUrl} alt="" sizes="(max-width: 580px) 46vw, (max-width: 950px) 30vw, 23vw" />
+                <ProductPhoto url={product.imageUrl} alt="" sizes={sizes} />
+                {product.previewImageUrl && (
+                  <div className="product-preview" aria-hidden="true">
+                    <ProductPhoto url={product.previewImageUrl} alt="" sizes={sizes} />
+                  </div>
+                )}
                 {product.isNew && <span className="new-label">Новинка</span>}
               </div>
               <h2>{product.name}</h2>

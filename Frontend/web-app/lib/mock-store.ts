@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { genderLabels, seasonLabels, sortLabels } from "./contract";
 import type { Collection } from "./catalog-navigation";
+import { facetLabel, optionFacets, type CatalogFacets, type OptionFacet } from "./catalog-facets";
 import type {
   ApiError, CatalogFilters, Category, Characteristic, Gender, LoginResponse, Page,
   Product, ProductCard, ProductImage, ProductSize, Season, Style,
@@ -186,7 +187,7 @@ export async function listCategories(style?: string | null) {
   return store.categories.filter(({ id }) => included.has(id));
 }
 
-export async function listProducts(query: URLSearchParams, origin?: string, selection?: CatalogSelection) {
+function productPredicates(query: URLSearchParams) {
   const genders = query.getAll("gender").map((value) => fieldChoice(value, genderLabels, "gender"));
   const seasons = query.getAll("season").map((value) => fieldChoice(value, seasonLabels, "season"));
   const sizes = query.getAll("size");
@@ -196,20 +197,101 @@ export async function listProducts(query: URLSearchParams, origin?: string, sele
   if (priceMin !== null && priceMax !== null && priceMin > priceMax) {
     fail(400, "Цена «от» должна быть меньше или равна цене «до».", "priceMin");
   }
+  const style = query.get("style");
+  return {
+    gender: (product: Product) => !genders.length || genders.includes(product.gender),
+    season: (product: Product) => !seasons.length || seasons.includes(product.season),
+    color: (product: Product) => !colors.length || colors.includes(product.color),
+    size: (product: Product) => !sizes.length || product.sizes.some(({ size, inventory }) => sizes.includes(size) && inventory > 0),
+    style: (product: Product) => !style || product.styles.some(({ slug }) => slug === style),
+    price: (product: Product) => (priceMin === null || product.price >= priceMin) && (priceMax === null || product.price <= priceMax),
+  };
+}
+
+function productPage(products: Product[], query: URLSearchParams) {
   const sort = query.has("sort") ? fieldChoice(query.get("sort"), sortLabels, "sort") : null;
   const page = integerParam(query, "page", 1);
   const pageSize = integerParam(query, "pageSize", 24, 100);
-  const products = catalogProducts(await readStore(), { style: query.get("style"), category: query.get("category") }, selection);
-  const filtered = products.filter((product) => (
-    (!genders.length || genders.includes(product.gender)) &&
-    (!seasons.length || seasons.includes(product.season)) &&
-    (!colors.length || colors.includes(product.color)) &&
-    (!sizes.length || product.sizes.some(({ size, inventory }) => sizes.includes(size) && inventory > 0)) &&
-    (priceMin === null || product.price >= priceMin) && (priceMax === null || product.price <= priceMax)
-  ));
-  if (sort) filtered.sort((first, second) => sort === "price_asc" ? first.price - second.price : second.price - first.price);
-  const slice = paginate(filtered, page, pageSize);
+  const ordered = sort ? [...products].sort((first, second) => sort === "price_asc" ? first.price - second.price : second.price - first.price) : products;
+  return paginate(ordered, page, pageSize);
+}
+
+export async function listProducts(query: URLSearchParams, origin?: string, selection?: CatalogSelection) {
+  const predicates = Object.values(productPredicates(query));
+  const products = catalogProducts(await readStore(), { category: query.get("category") }, selection);
+  const slice = productPage(products.filter((product) => predicates.every((matches) => matches(product))), query);
   return { ...slice, items: slice.items.map((product) => card(product, origin)) };
+}
+
+const facetValues: Record<OptionFacet, (product: Product) => string[]> = {
+  size: ({ sizes }) => unique(sizes.filter(({ inventory }) => inventory > 0).map(({ size }) => size)),
+  color: ({ color }) => [color],
+  style: ({ styles }) => unique(styles.map(({ slug }) => slug)),
+  gender: ({ gender }) => [gender],
+  season: ({ season }) => [season],
+};
+
+type CatalogCard = ProductCard & { previewImageUrl?: string };
+
+export async function getCatalogView(query: URLSearchParams, category?: string, selection?: CatalogSelection) {
+  const store = await readStore();
+  const products = catalogProducts(store, { category }, selection);
+  const styles = new Map(store.styles.map(({ slug, name }) => [slug, name]));
+  const counts = {
+    size: new Map<string, number>(), color: new Map<string, number>(), style: new Map<string, number>(),
+    gender: new Map<string, number>(), season: new Map<string, number>(),
+  };
+  for (const slug of styles.keys()) counts.style.set(slug, 0);
+
+  let predicates;
+  let error: string | undefined;
+  try {
+    predicates = productPredicates(query);
+  } catch (issue) {
+    if (!(issue instanceof MockError)) throw issue;
+    error = issue.message;
+  }
+
+  let priceMin = Infinity;
+  let priceMax = -Infinity;
+  const matching: Product[] = [];
+  for (const product of products) {
+    const misses = predicates ? optionFacets.filter((name) => !predicates[name](product)) : [];
+    const priceMatches = predicates?.price(product) ?? true;
+    if (!misses.length && priceMatches) matching.push(product);
+    priceMin = Math.min(priceMin, product.price);
+    priceMax = Math.max(priceMax, product.price);
+
+    for (const facet of optionFacets) {
+      const contributes = priceMatches && (misses.length === 0 || (misses.length === 1 && misses[0] === facet));
+      for (const value of facetValues[facet](product)) {
+        counts[facet].set(value, (counts[facet].get(value) ?? 0) + Number(contributes));
+      }
+    }
+  }
+
+  const options = {} as CatalogFacets["options"];
+  for (const facet of optionFacets) {
+    const values = unique([...counts[facet].keys(), ...query.getAll(facet)]);
+    options[facet] = values.map((value) => ({ value, label: facetLabel(facet, value, styles.get(value)), count: counts[facet].get(value) ?? 0 }));
+    if (facet === "color") options.color.sort((a, b) => a.label.localeCompare(b.label, "ru"));
+  }
+  const facets: CatalogFacets = { options, priceMin: products.length ? priceMin : null, priceMax: products.length ? priceMax : null };
+  let page: Page<CatalogCard> | undefined;
+  if (!error) {
+    try {
+      const slice = productPage(matching, query);
+      page = { ...slice, items: slice.items.map((product) => {
+        const primary = card(product);
+        const alternate = listImages(product.images).find(({ url }) => url !== primary.imageUrl);
+        return { ...primary, previewImageUrl: alternate?.url };
+      }) };
+    } catch (issue) {
+      if (!(issue instanceof MockError)) throw issue;
+      error = issue.message;
+    }
+  }
+  return { facets, page, error };
 }
 
 export async function getProduct(id: string, origin?: string) {

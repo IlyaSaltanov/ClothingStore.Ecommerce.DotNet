@@ -25,7 +25,7 @@ export function CatalogViewSelect({ label, options }: {
   }
 
   return (
-    <details className="view-select" name="catalog-view" ref={details} onBlur={(event) => {
+    <details className="view-select" ref={details} onBlur={(event) => {
       if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
     }} onKeyDown={(event) => {
       if (event.key === "Escape" && details.current?.open) {
@@ -34,7 +34,7 @@ export function CatalogViewSelect({ label, options }: {
       }
     }}>
       <summary ref={summary} className="view-select-trigger">
-        <span className="view-select-label">{label}</span>
+        <span className="view-select-label">{label}:</span>
         <span className="view-select-value">{selected.label}</span>
       </summary>
       <ul className="view-select-options" aria-label={label}>

@@ -1,72 +1,105 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { withQuery } from "../lib/catalog-navigation";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { clearCatalogFacets, filteredCatalogHref, priceRangeError, productCount, toggleFacet, type CatalogFacets } from "../lib/catalog-facets";
+import { CatalogFilterFields, CatalogPriceFields } from "./catalog-filter-fields";
 
-export function CatalogFilterPanel({ activeCount, path, baseQuery, queryKey, children }: {
-  activeCount: number; path: string; baseQuery: string; queryKey: string; children: ReactNode;
+type Preview = { facets: CatalogFacets; total?: number };
+
+export function CatalogFilterPanel({ activeCount, category, rootCategory, selection, facets, total, previewAction }: {
+  activeCount: number; category?: string; rootCategory?: string; selection: string;
+  facets: CatalogFacets; total?: number; previewAction: (selection: string) => Promise<Preview>;
 }) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
-  const form = useRef<HTMLFormElement>(null);
-  const [error, setError] = useState("");
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(selection);
+  const [result, setResult] = useState<(Preview & { selection: string }) | null>(null);
   const id = useId();
+  const query = new URLSearchParams(draft);
+  const error = priceRangeError(query);
+
+  useEffect(() => {
+    if (!open) return;
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => { if (desktop.matches) dialog.current?.close(); };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => {
+      desktop.removeEventListener("change", closeOnDesktop);
+      document.documentElement.style.removeProperty("--filter-scrollbar");
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || draft === selection || error) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      previewAction(draft).then((data) => {
+        if (current) setResult({ ...data, selection: draft });
+      }).catch(() => {
+        if (current) setResult({ facets, selection: draft });
+      });
+    }, 180);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [draft, error, facets, open, previewAction, selection]);
 
   function openDrawer() {
-    form.current?.reset();
-    setError("");
+    setDraft(selection);
+    setResult(null);
     const root = document.documentElement;
     root.style.setProperty("--filter-scrollbar", `${window.innerWidth - root.clientWidth}px`);
     dialog.current?.showModal();
+    setOpen(true);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    const min = fields.get("priceMin");
-    const max = fields.get("priceMax");
-    if (min && max && Number(min) > Number(max)) {
-      setError("Минимальная цена должна быть меньше или равна максимальной.");
-      return;
-    }
-
-    const next = new URLSearchParams(baseQuery);
-    for (const [name, value] of fields) {
-      if (typeof value === "string" && value) next.append(name, value);
-    }
+    if (error) return;
     dialog.current?.close();
-    router.push(withQuery(path, next), { scroll: false });
+    if (draft !== selection) router.push(filteredCatalogHref(category, query), { scroll: false });
   }
+
+  const reset = clearCatalogFacets(query).toString();
+  const current = draft === selection ? { facets, total } : result?.selection === draft ? result : undefined;
 
   return (
     <>
-      <button type="button" className="button button-outline facet-toggle" aria-haspopup="dialog" onClick={openDrawer}>
+      <button type="button" className="button button-outline facet-toggle" aria-haspopup="dialog" aria-controls={id} aria-expanded={open} onClick={openDrawer}>
         <span className="facet-icon" aria-hidden="true" />
         Фильтры{activeCount > 0 && <span className="facet-count">{activeCount}</span>}
       </button>
       <dialog
+        id={id}
         ref={dialog}
         className="filter-drawer"
-        aria-labelledby={id}
+        aria-labelledby={`${id}-title`}
         onClick={(event) => { if (event.target === event.currentTarget) dialog.current?.close(); }}
-        onClose={() => {
-          if (!dialog.current?.open) document.documentElement.style.removeProperty("--filter-scrollbar");
-        }}
+        onClose={() => setOpen(false)}
       >
-        <form className="filter-form" key={queryKey} ref={form} action={path} method="get" onSubmit={submit} onChange={() => setError("")}>
+        <form className="filter-form" onSubmit={submit}>
           <header className="filter-heading">
-            <h2 id={id}>Фильтры</h2>
+            <h2 id={`${id}-title`}>Фильтры</h2>
             <button type="button" className="filter-close" aria-label="Закрыть фильтры" onClick={() => dialog.current?.close()}>×</button>
           </header>
-          <div className="filter-body">{children}</div>
+          <div className="filter-body">
+            <CatalogFilterFields facets={current?.facets ?? facets} query={query} rootCategory={rootCategory} showCounts={current?.total !== undefined}
+              toggle={(name, value) => setDraft(toggleFacet(query, name, value).toString())}>
+              <CatalogPriceFields facets={facets} query={query} error={error} change={(name, value) => {
+                if (value) query.set(name, value);
+                else query.delete(name);
+                setDraft(query.toString());
+              }} />
+            </CatalogFilterFields>
+          </div>
           <div className="filter-actions">
-            {error && <p className="form-message form-error" role="alert">{error}</p>}
-            {activeCount > 0 && <button type="button" className="button button-outline" onClick={() => {
-              dialog.current?.close();
-              router.push(withQuery(path, new URLSearchParams(baseQuery)), { scroll: false });
-            }}>Сбросить</button>}
-            <button className="button button-blue" type="submit">Показать товары</button>
+            <button type="button" className="text-link" disabled={draft === reset} onClick={() => setDraft(reset)}>Сбросить всё</button>
+            <button className="button button-blue" type="submit" aria-live="polite" disabled={Boolean(error)}>
+              Показать {current?.total === undefined ? "товары" : productCount(current.total)}
+            </button>
           </div>
         </form>
       </dialog>
