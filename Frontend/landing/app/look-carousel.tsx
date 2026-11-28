@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { looks } from "./looks";
 import { clamp, coastProgress, releaseDistance, sampleDragSpeed } from "./scroll-motion";
 
@@ -37,6 +37,23 @@ export function LookCarousel({
   const viewportRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLUListElement>(null);
   const controls = useRef<CarouselControls>(null);
+  const [eagerImages, setEagerImages] = useState(false);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport || eagerImages) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setEagerImages(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "800px 0px" },
+    );
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [eagerImages]);
 
   useEffect(() => {
     if (!viewportRef.current || !trackRef.current) return;
@@ -44,9 +61,13 @@ export function LookCarousel({
     const track = trackRef.current;
 
     const cards = Array.from(track.children) as HTMLLIElement[];
+    const paintedShifts = cards.map(() => Number.NaN);
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let cardWidth = 0;
     let spacing = 0;
+    let viewportTop = 0;
+    let viewportHeight = 0;
+    let viewportWidth = 0;
     let phase = 0;
     let frame = 0;
     let paintedOffset = Number.NaN;
@@ -57,9 +78,9 @@ export function LookCarousel({
 
     function scrollOffset() {
       if (motion.matches || !spacing) return 0;
-      const bounds = viewport.getBoundingClientRect();
+      const top = viewportTop - window.scrollY;
       const screen = window.innerHeight;
-      const distance = clamp(screen * .88 - bounds.top, 0, screen * .72 + bounds.height);
+      const distance = clamp(screen * .88 - top, 0, screen * .72 + viewportHeight);
       return distance * PAGE_SCROLL_RATIO / spacing;
     }
 
@@ -75,7 +96,10 @@ export function LookCarousel({
       paintedSpacing = spacing;
       cards.forEach((card, index) => {
         const shift = (position(index, offset) - index) * spacing;
-        card.style.transform = `translate3d(${shift}px, 0, 0)`;
+        if (paintedShifts[index] !== shift) {
+          paintedShifts[index] = shift;
+          card.style.transform = `translate3d(${shift}px, 0, 0)`;
+        }
       });
     }
 
@@ -103,6 +127,10 @@ export function LookCarousel({
     }
 
     function measure() {
+      const bounds = viewport.getBoundingClientRect();
+      viewportTop = bounds.top + window.scrollY;
+      viewportHeight = bounds.height;
+      viewportWidth = viewport.clientWidth;
       cardWidth = cards[0].getBoundingClientRect().width;
       spacing = cardWidth + Number.parseFloat(getComputedStyle(track).columnGap);
       queueDraw();
@@ -171,14 +199,15 @@ export function LookCarousel({
       reveal(index) {
         transition = null;
         const left = position(index, phase + scrollOffset());
-        if (left < 0 || left * spacing + cardWidth > viewport.clientWidth) phase += left;
+        if (left < 0 || left * spacing + cardWidth > viewportWidth) phase += left;
         draw();
       },
     };
 
     const observer = new ResizeObserver(measure);
     observer.observe(viewport);
-    window.addEventListener("resize", measure);
+    observer.observe(document.body);
+    window.addEventListener("resize", measure, { passive: true });
     window.addEventListener("scroll", queueDraw, { passive: true });
     motion.addEventListener("change", queueDraw);
     viewport.addEventListener("pointerdown", startDrag);
@@ -186,7 +215,6 @@ export function LookCarousel({
     viewport.addEventListener("pointerup", endDrag);
     viewport.addEventListener("pointercancel", endDrag);
     viewport.addEventListener("click", suppressDragClick, true);
-    measure();
 
     return () => {
       controls.current = null;
@@ -208,10 +236,10 @@ export function LookCarousel({
       <header className="shell collection-header">
         <h2 id="looks-title">Готовые образы</h2>
         <div className="carousel-controls" role="group" aria-label="Листать образы">
-          <button type="button" aria-label="Предыдущий образ" aria-controls="look-slides" onClick={() => controls.current?.step(-1)}>
+          <button type="button" aria-label="Предыдущий образ" aria-controls="look-slides" onClick={() => { setEagerImages(true); controls.current?.step(-1); }}>
             <span aria-hidden="true">←</span>
           </button>
-          <button type="button" aria-label="Следующий образ" aria-controls="look-slides" onClick={() => controls.current?.step(1)}>
+          <button type="button" aria-label="Следующий образ" aria-controls="look-slides" onClick={() => { setEagerImages(true); controls.current?.step(1); }}>
             <span aria-hidden="true">→</span>
           </button>
         </div>
@@ -236,9 +264,9 @@ export function LookCarousel({
                     src={look.image}
                     alt=""
                     draggable={false}
-                    loading="eager"
+                    loading={eagerImages ? "eager" : "lazy"}
                     fetchPriority="low"
-                    sizes="(max-width: 520px) 78vw, (max-width: 900px) 42vw, 27vw"
+                    sizes="(max-width: 520px) 42vw, (max-width: 900px) 22vw, 13vw"
                   />
                 </span>
                 <span className="look-card-caption">

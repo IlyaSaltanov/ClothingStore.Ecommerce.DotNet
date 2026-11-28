@@ -67,44 +67,96 @@ export function SiteHeader({ webAppUrl }: { webAppUrl: string }) {
       .reverse();
     const root = document.documentElement;
     let frame = 0;
+    let activationOffset = 0;
+    let maxScrollHeight = 0;
+    let viewportHeight = 0;
+    let lastActiveId: string | undefined;
+    let needsIndicatorSync = true;
+    let sectionBounds: { id: string; top: number; bottom: number }[] = [];
+    let linkRects = new Map<string, { left: number; top: number; width: number; height: number }>();
 
-    const scheduleUpdate = () => {
+    const syncIndicator = (id: string | undefined) => {
+      if (!id) return;
+      const rect = linkRects.get(id);
+      if (!rect) return;
+      indicator.style.left = `${rect.left}px`;
+      indicator.style.top = `${rect.top}px`;
+      indicator.style.width = `${rect.width}px`;
+      indicator.style.height = `${rect.height}px`;
+    };
+
+    const applyActive = () => {
+      const scrollY = window.scrollY;
+      const activationLine = scrollY + activationOffset;
+      const atPageEnd = scrollY + viewportHeight >= maxScrollHeight - 1;
+      const match = sectionBounds.find(({ top, bottom }, index) => {
+        const lastSectionInView = index === 0 && atPageEnd && top < scrollY + viewportHeight;
+        return bottom > activationLine && (top <= activationLine || lastSectionInView);
+      });
+      const nextId = match?.id;
+      if (nextId !== lastActiveId || needsIndicatorSync) {
+        lastActiveId = nextId;
+        needsIndicatorSync = false;
+        syncIndicator(nextId);
+        setActiveId((prev) => (prev === nextId ? prev : nextId));
+      }
+    };
+
+    const measureLayout = () => {
+      const scrollY = window.scrollY;
+      activationOffset = header.getBoundingClientRect().bottom + 1;
+      viewportHeight = root.clientHeight;
+      maxScrollHeight = root.scrollHeight;
+      sectionBounds = sections.map((section) => {
+        const { top, bottom } = section.getBoundingClientRect();
+        return { id: section.id, top: top + scrollY, bottom: bottom + scrollY };
+      });
+      const navBounds = nav.getBoundingClientRect();
+      const nextRects = new Map<string, { left: number; top: number; width: number; height: number }>();
+      for (const { id } of navigation) {
+        const link = nav.querySelector<HTMLAnchorElement>(`a[href="/#${id}"]`);
+        if (link) {
+          const bounds = link.getBoundingClientRect();
+          nextRects.set(id, {
+            left: bounds.left - navBounds.left,
+            top: bounds.top - navBounds.top,
+            width: bounds.width,
+            height: bounds.height,
+          });
+        }
+      }
+      linkRects = nextRects;
+      needsIndicatorSync = true;
+      applyActive();
+    };
+
+    const scheduleScrollUpdate = () => {
       if (frame) return;
       frame = window.requestAnimationFrame(() => {
         frame = 0;
-        const activationLine = header.getBoundingClientRect().bottom + 1;
-        const atPageEnd = window.scrollY + root.clientHeight >= root.scrollHeight - 1;
-        const section = sections.find((section, index) => {
-          const { top, bottom } = section.getBoundingClientRect();
-          // The last section can be visible before it reaches the header at the end of the page.
-          const lastSectionInView = index === 0 && atPageEnd && top < root.clientHeight;
-          return bottom > activationLine && (top <= activationLine || lastSectionInView);
-        });
-        const link = section && nav.querySelector<HTMLAnchorElement>(`a[href="/#${section.id}"]`);
-        if (link) {
-          const bounds = link.getBoundingClientRect();
-          const navBounds = nav.getBoundingClientRect();
-          indicator.style.left = `${bounds.left - navBounds.left}px`;
-          indicator.style.top = `${bounds.top - navBounds.top}px`;
-          indicator.style.width = `${bounds.width}px`;
-          indicator.style.height = `${bounds.height}px`;
-        }
-        setActiveId(section?.id);
+        applyActive();
       });
     };
 
-    const resizeObserver = new ResizeObserver(scheduleUpdate);
+    const scheduleMeasure = () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        measureLayout();
+      });
+    };
+
+    const resizeObserver = new ResizeObserver(scheduleMeasure);
     resizeObserver.observe(header);
     resizeObserver.observe(nav);
     resizeObserver.observe(document.body);
-    window.addEventListener("scroll", scheduleUpdate, { passive: true });
-    window.addEventListener("resize", scheduleUpdate);
-    scheduleUpdate();
+    window.addEventListener("scroll", scheduleScrollUpdate, { passive: true });
+    window.addEventListener("resize", scheduleMeasure, { passive: true });
 
     return () => {
       resizeObserver.disconnect();
-      window.removeEventListener("scroll", scheduleUpdate);
-      window.removeEventListener("resize", scheduleUpdate);
+      window.removeEventListener("scroll", scheduleScrollUpdate);
+      window.removeEventListener("resize", scheduleMeasure);
       window.cancelAnimationFrame(frame);
     };
   }, [pathname]);
@@ -115,6 +167,7 @@ export function SiteHeader({ webAppUrl }: { webAppUrl: string }) {
         <Link
           className="wordmark"
           href="/#top"
+          prefetch={false}
           aria-label="ClothingStore — начало страницы"
           onNavigate={(event) => {
             setMenuOpen(false);
@@ -129,6 +182,7 @@ export function SiteHeader({ webAppUrl }: { webAppUrl: string }) {
             <Link
               key={id}
               href={`/#${id}`}
+              prefetch={false}
               aria-current={currentId === id ? "location" : undefined}
               onNavigate={(event) => {
                 setMenuOpen(false);

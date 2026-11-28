@@ -30,7 +30,7 @@ export function Lookbook({ webAppUrl }: { webAppUrl: string }) {
             <Image
               src={selected.image}
               alt={selected.alt}
-              sizes="(max-width: 680px) 62vw, (max-width: 1480px) 32vw, 450px"
+              sizes="(max-width: 680px) min(62vw, 210px), 256px"
             />
           </div>
           <div className="details-copy">
@@ -72,7 +72,7 @@ export function Lookbook({ webAppUrl }: { webAppUrl: string }) {
             className="editorial-art"
             src={sneaker}
             alt="Графическая иллюстрация кроссовка на толстой подошве в движении"
-            sizes="(max-width: 680px) 92vw, (max-width: 1480px) 53vw, 760px"
+            sizes="(max-width: 680px) calc(100vw - 3rem), (max-width: 1480px) 49vw, 734px"
           />
         </div>
       </section>

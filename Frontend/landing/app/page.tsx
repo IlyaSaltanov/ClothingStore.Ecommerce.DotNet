@@ -51,8 +51,9 @@ export default function Home() {
             className="hero-art"
             src={hero}
             alt=""
-            sizes="(max-width: 680px) 96vw, (max-width: 1480px) 56vw, 770px"
+            sizes="(max-width: 680px) calc(100vw - 3rem), (max-width: 1480px) 49vw, 724px"
             preload
+            fetchPriority="high"
           />
         </section>
 
@@ -64,7 +65,7 @@ export default function Home() {
                 className="sourcing-art"
                 src={parcel}
                 alt=""
-                sizes="(max-width: 680px) 72vw, (max-width: 1480px) 34vw, 450px"
+                sizes="(max-width: 680px) calc((100vw - 3rem) * 0.75), (max-width: 1480px) 34vw, 448px"
               />
             </div>
             <ol className="sourcing-steps" role="list">

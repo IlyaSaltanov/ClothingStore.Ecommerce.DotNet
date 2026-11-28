@@ -41,6 +41,7 @@ export function SmoothScroll() {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
     let frame = 0;
+    let thumbFrame = 0;
     let maxScroll = 0;
     let thumbTravel = 0;
     let thumbHeight = 0;
@@ -48,20 +49,34 @@ export function SmoothScroll() {
     let drag: { id: number; y: number; time: number; speed: number; position: number } | null = null;
 
     function updateThumb() {
+      thumbFrame = 0;
       const progress = maxScroll ? clamp(window.scrollY / maxScroll, 0, 1) : 0;
       thumb.style.transform = `translate3d(0, ${progress * thumbTravel}px, 0)`;
       const value = String(Math.round(progress * 100));
       if (rail.getAttribute("aria-valuenow") !== value) rail.setAttribute("aria-valuenow", value);
     }
 
+    function scheduleThumb() {
+      if (!thumbFrame) thumbFrame = window.requestAnimationFrame(updateThumb);
+    }
+
     function measure() {
       const viewport = window.innerHeight;
       const content = root.scrollHeight;
-      maxScroll = Math.max(0, content - viewport);
-      rail.hidden = maxScroll === 0;
-      const height = rail.clientHeight;
-      thumbHeight = Math.min(height, Math.max(MIN_THUMB_HEIGHT, height * viewport / content));
-      thumbTravel = height - thumbHeight;
+      const nextMaxScroll = Math.max(0, content - viewport);
+      const shouldHide = nextMaxScroll === 0;
+      const railHeight = shouldHide || rail.hidden ? 0 : rail.clientHeight;
+
+      maxScroll = nextMaxScroll;
+      if (rail.hidden !== shouldHide) {
+        rail.hidden = shouldHide;
+        // When unhiding, ResizeObserver on `rail` delivers the post-layout height without a forced reflow.
+        if (!shouldHide) return;
+      }
+      if (shouldHide || !railHeight) return;
+
+      thumbHeight = Math.min(railHeight, Math.max(MIN_THUMB_HEIGHT, railHeight * viewport / content));
+      thumbTravel = railHeight - thumbHeight;
       thumb.style.height = `${thumbHeight}px`;
       updateThumb();
     }
@@ -228,11 +243,14 @@ export function SmoothScroll() {
       if (event.target !== rail) stop();
     }
 
-    root.classList.add("has-custom-scrollbar");
+    if (!root.classList.contains("has-custom-scrollbar")) {
+      root.classList.add("has-custom-scrollbar");
+    }
     const observer = new ResizeObserver(measure);
     observer.observe(document.body);
-    window.addEventListener("resize", measure);
-    window.addEventListener("scroll", updateThumb, { passive: true });
+    observer.observe(rail);
+    window.addEventListener("resize", measure, { passive: true });
+    window.addEventListener("scroll", scheduleThumb, { passive: true });
     window.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("pointerdown", stop, { capture: true, passive: true });
     window.addEventListener("keydown", onPageKey);
@@ -243,14 +261,14 @@ export function SmoothScroll() {
     rail.addEventListener("pointercancel", endDrag);
     rail.addEventListener("lostpointercapture", endDrag);
     rail.addEventListener("keydown", onKey);
-    measure();
 
     return () => {
       stop();
+      window.cancelAnimationFrame(thumbFrame);
       observer.disconnect();
       root.classList.remove("has-custom-scrollbar");
       window.removeEventListener("resize", measure);
-      window.removeEventListener("scroll", updateThumb);
+      window.removeEventListener("scroll", scheduleThumb);
       window.removeEventListener("wheel", onWheel);
       window.removeEventListener("pointerdown", stop, true);
       window.removeEventListener("keydown", onPageKey);

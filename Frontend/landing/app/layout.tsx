@@ -13,7 +13,14 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="ru" id="page-scroll-root">
+    <html lang="ru" id="page-scroll-root" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: 'document.documentElement.classList.add("has-custom-scrollbar");',
+          }}
+        />
+      </head>
       <body id="top">
         <SiteHeader webAppUrl={webAppUrl} />
         {children}
