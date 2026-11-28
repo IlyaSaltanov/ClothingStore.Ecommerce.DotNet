@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { imageSource } from "../lib/assets";
 import type { ProductCard } from "../lib/contract";
+import { ProductCardMedia } from "./product-card-media";
 
 export type Crumb = { label: string; href?: string };
 
@@ -44,23 +45,23 @@ export function ProductPhoto({ url, alt, sizes, preload = false }: { url: string
   return <Image src={src} alt={alt} fill sizes={sizes} preload={preload} unoptimized={!src.startsWith("/")} />;
 }
 
-export function ProductGrid({ products }: { products: (ProductCard & { previewImageUrl?: string })[] }) {
-  const sizes = "(max-width: 580px) 46vw, (max-width: 1023px) 30vw, 21vw";
+export function ProductGrid({ products }: { products: (ProductCard & { previewImages?: string[] })[] }) {
+  const sizes = "(max-width: 580px) calc(50vw - 30px), (max-width: 1023px) calc(33vw - 30px), 255px";
   return (
     <ul className="product-grid">
-      {products.map((product) => (
+      {products.map((product, index) => (
         <li key={product.id}>
           <article className="product-card">
             <Link className="product-card-link" href={`/products/${product.id}`}>
-              <div className="product-plate">
-                <ProductPhoto url={product.imageUrl} alt="" sizes={sizes} />
-                {product.previewImageUrl && (
-                  <div className="product-preview" aria-hidden="true">
-                    <ProductPhoto url={product.previewImageUrl} alt="" sizes={sizes} />
-                  </div>
-                )}
-                {product.isNew && <span className="new-label">Новинка</span>}
-              </div>
+              <ProductCardMedia
+                imageUrl={product.imageUrl}
+                previewImages={product.previewImages}
+                sizes={sizes}
+                isNew={product.isNew}
+                preload={index === 0}
+                eager={index > 0 && index < 4}
+                fetchPriority={index < 2 ? "high" : undefined}
+              />
               <h2>{product.name}</h2>
             </Link>
             <p>{product.shortDescription}</p>

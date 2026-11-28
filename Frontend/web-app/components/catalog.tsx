@@ -1,16 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { clearCatalogFacets, filteredCatalogHref, productCount } from "../lib/catalog-facets";
+import { clearCatalogFacets, productCount } from "../lib/catalog-facets";
 import { catalogHref, categoryPath, getQuery, withQuery, type Collection, type SearchParams } from "../lib/catalog-navigation";
 import { previewCatalogFilters } from "../lib/catalog-preview";
 import { sortLabels } from "../lib/contract";
 import { getCatalogView, listCategories, listStyles } from "../lib/mock-store";
 import { CatalogCategories } from "./catalog-categories";
+import { CatalogFeed } from "./catalog-feed";
 import { CatalogFilterChips, catalogFilterChips } from "./catalog-filter-chips";
 import { CatalogFilterPanel } from "./catalog-filter-panel";
 import { CatalogFilterSidebar } from "./catalog-filter-sidebar";
 import { CatalogViewSelect } from "./catalog-view-select";
-import { catalogCrumb, PageHeading, Pagination, ProductGrid, type Crumb } from "./shop";
+import { catalogCrumb, PageHeading, type Crumb } from "./shop";
 
 const collections = [
   { label: "Все товары", value: null },
@@ -57,11 +58,13 @@ export async function Catalog({ styleSlug, categorySlug, search }: { styleSlug?:
   if (!collection) query.delete("collection");
   if (searchTerm) query.set("q", searchTerm);
   else query.delete("q");
-  for (const key of ["priceMin", "priceMax", "sort", "pageSize"]) {
+  for (const key of ["priceMin", "priceMax", "sort"]) {
     if (query.get(key) === "") query.delete(key);
   }
   query.delete("style");
   query.delete("category");
+  query.delete("page");
+  query.delete("pageSize");
 
   const path = catalogHref(styleSlug, categorySlug);
   const selection = new URLSearchParams(query);
@@ -105,24 +108,28 @@ export async function Catalog({ styleSlug, categorySlug, search }: { styleSlug?:
               {error} <Link className="text-link" href={recoverHref} scroll={false}>Сбросить настройки каталога</Link>
             </p>
           )}
-          {page && (
-            <>
-              {page.items.length > 0 ? <ProductGrid products={page.items} /> : (
-                <div className="empty-state">
-                  <h2>{page.total ? "На этой странице нет товаров" : "Товары не найдены"}</h2>
-                  {page.total ? <Link className="button button-outline" href={filteredCatalogHref(categorySlug, selection)}>К началу списка</Link> : (
-                    <p>{searchTerm ? "Попробуйте изменить запрос или выбрать другую категорию." : "Измените фильтры или выберите другую подборку."}</p>
-                  )}
-                </div>
-              )}
-              {page.total > page.pageSize && <Pagination {...page} href={(number) => {
-                const next = new URLSearchParams(query);
-                if (number === 1) next.delete("page");
-                else next.set("page", String(number));
-                return withQuery(path, next);
-              }} />}
-            </>
-          )}
+          {page && (() => {
+            const feedQuery = new URLSearchParams(selection);
+            if (categorySlug) feedQuery.set("category", categorySlug);
+            if (collection) feedQuery.set("collection", collection);
+            if (searchTerm) feedQuery.set("q", searchTerm);
+            const serializedQuery = feedQuery.toString();
+
+            return page.items.length > 0 ? (
+              <CatalogFeed
+                key={serializedQuery ? `${path}?${serializedQuery}` : path}
+                initialItems={page.items}
+                initialPage={page.page}
+                total={page.total}
+                apiQuery={serializedQuery}
+              />
+            ) : (
+              <div className="empty-state">
+                <h2>Товары не найдены</h2>
+                <p>{searchTerm ? "Попробуйте изменить запрос или выбрать другую категорию." : "Измените фильтры или выберите другую подборку."}</p>
+              </div>
+            );
+          })()}
         </div>
       </div>
     </div>

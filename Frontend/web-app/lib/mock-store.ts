@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { cache } from "react";
 import { genderLabels, seasonLabels, sortLabels } from "./contract";
 import type { Collection } from "./catalog-navigation";
 import { facetLabel, optionFacets, type CatalogFacets, type OptionFacet } from "./catalog-facets";
@@ -12,9 +13,17 @@ import { imageSource } from "./assets";
 import { discountPercent, seedCategories, seedPopularity, seedProducts, seedStyles } from "./seed";
 
 type Store = { styles: Style[]; categories: Category[]; products: Product[] };
+type StoreSnapshot = {
+  key: string;
+  store: Store;
+  lineageByCategoryId: Map<string, Category[]>;
+  productsById: Map<string, Product>;
+  searchTextByProductId: Map<string, string>;
+  facetValuesByProductId: Map<string, Record<OptionFacet, string[]>>;
+};
 
 const runtime = globalThis as typeof globalThis & {
-  clothingMock?: { writes: Promise<unknown>; signingKey: Buffer };
+  clothingMock?: { writes: Promise<unknown>; signingKey: Buffer; snapshot?: StoreSnapshot };
 };
 const mockRuntime = runtime.clothingMock ??= { writes: Promise.resolve(), signingKey: randomBytes(32) };
 const storePath = process.env.CLOTHING_MOCK_DB ?? path.join(process.cwd(), ".mock-data", "catalog.json");
@@ -32,6 +41,46 @@ function fail(status: number, message: string, field?: string): never {
   throw new MockError(status, { message, ...(field && { errors: { [field]: [message] } }) });
 }
 
+function buildSnapshot(key: string, store: Store): StoreSnapshot {
+  const categoryById = new Map(store.categories.map((item) => [item.id, item]));
+  const lineageByCategoryId = new Map<string, Category[]>();
+  for (const category of store.categories) {
+    const lineage = [category];
+    let current = category;
+    while (current.parentId) {
+      const parent = categoryById.get(current.parentId);
+      if (!parent || lineage.some(({ id }) => id === parent.id)) break;
+      lineage.unshift(parent);
+      current = parent;
+    }
+    lineageByCategoryId.set(category.id, lineage);
+  }
+
+  const productsById = new Map<string, Product>();
+  const searchTextByProductId = new Map<string, string>();
+  const facetValuesByProductId = new Map<string, Record<OptionFacet, string[]>>();
+
+  for (const product of store.products) {
+    productsById.set(product.id, product);
+    const lineage = lineageByCategoryId.get(product.category.id) ?? categoryLineage(store, product.category);
+    const categoryNames = lineage.map(({ name }) => name);
+    const styleNames = product.styles.map(({ name }) => name);
+    searchTextByProductId.set(
+      product.id,
+      searchText([product.name, product.shortDescription, product.color, ...categoryNames, ...styleNames].join(" ")),
+    );
+    facetValuesByProductId.set(product.id, {
+      size: unique(product.sizes.filter(({ inventory }) => inventory > 0).map(({ size }) => size)),
+      color: [product.color],
+      style: unique(product.styles.map(({ slug }) => slug)),
+      gender: [product.gender],
+      season: [product.season],
+    });
+  }
+
+  return { key, store, lineageByCategoryId, productsById, searchTextByProductId, facetValuesByProductId };
+}
+
 async function readStore(): Promise<Store> {
   try {
     return JSON.parse(await readFile(/* turbopackIgnore: true */ storePath, "utf8")) as Store;
@@ -41,6 +90,31 @@ async function readStore(): Promise<Store> {
   }
 }
 
+async function loadSnapshot(): Promise<StoreSnapshot> {
+  let key = "ENOENT";
+  let exists = false;
+  try {
+    const stats = await stat(/* turbopackIgnore: true */ storePath);
+    key = `${stats.mtimeMs}:${stats.size}`;
+    exists = true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+
+  if (mockRuntime.snapshot?.key === key) {
+    return mockRuntime.snapshot;
+  }
+
+  const store = exists
+    ? JSON.parse(await readFile(/* turbopackIgnore: true */ storePath, "utf8")) as Store
+    : { styles: [...seedStyles], categories: [...seedCategories], products: [...seedProducts] };
+  const snapshot = buildSnapshot(key, store);
+  mockRuntime.snapshot = snapshot;
+  return snapshot;
+}
+
+const getSnapshot = cache(loadSnapshot);
+
 function changeStore<T>(change: (store: Store) => T): Promise<T> {
   const pending = mockRuntime.writes.then(async () => {
     const store = await readStore();
@@ -49,6 +123,7 @@ function changeStore<T>(change: (store: Store) => T): Promise<T> {
     await mkdir(path.dirname(storePath), { recursive: true });
     await writeFile(temporaryPath, JSON.stringify(store, null, 2), "utf8");
     await rename(temporaryPath, storePath);
+    mockRuntime.snapshot = undefined;
     return result;
   });
   mockRuntime.writes = pending.catch(() => undefined);
@@ -141,10 +216,11 @@ function categoryLineage(store: Store, category: Category) {
   return lineage;
 }
 
-function selectProducts(store: Store, { style, category }: { style?: string | null; category?: string | null }) {
+function selectProducts(snapshot: StoreSnapshot, { style, category }: { style?: string | null; category?: string | null }) {
+  const { store, lineageByCategoryId } = snapshot;
   return store.products.filter((product) => (
     (!style || product.styles.some(({ slug }) => slug === style)) &&
-    (!category || categoryLineage(store, product.category).some(({ slug }) => slug === category))
+    (!category || (lineageByCategoryId.get(product.category.id) ?? categoryLineage(store, product.category)).some(({ slug }) => slug === category))
   ));
 }
 
@@ -163,27 +239,30 @@ function searchText(text: string) {
   return text.normalize("NFKC").toLocaleLowerCase("ru").replaceAll("ё", "е");
 }
 
-function catalogProducts(store: Store, scope: Parameters<typeof selectProducts>[1], selection?: CatalogSelection) {
-  const products = collectionProducts(selectProducts(store, scope), selection?.collection);
+function catalogProducts(snapshot: StoreSnapshot, scope: Parameters<typeof selectProducts>[1], selection?: CatalogSelection) {
+  const products = collectionProducts(selectProducts(snapshot, scope), selection?.collection);
   if (!selection?.search) return products;
   const words = searchText(selection.search).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   if (!words.length) return [];
   return products.filter((product) => {
-    const categoryNames = categoryLineage(store, product.category).map(({ name }) => name);
-    const styleNames = product.styles.map(({ name }) => name);
-    const text = searchText([product.name, product.shortDescription, product.color, ...categoryNames, ...styleNames].join(" "));
+    const text = snapshot.searchTextByProductId.get(product.id) ?? "";
     return words.every((word) => text.includes(word));
   });
 }
 
 export async function listStyles() {
-  return (await readStore()).styles;
+  return (await getSnapshot()).store.styles;
 }
 
 export async function listCategories(style?: string | null) {
-  const store = await readStore();
+  const snapshot = await getSnapshot();
+  const { store, lineageByCategoryId } = snapshot;
   if (!style) return store.categories;
-  const included = new Set(selectProducts(store, { style }).flatMap(({ category }) => categoryLineage(store, category)).map(({ id }) => id));
+  const included = new Set(
+    selectProducts(snapshot, { style })
+      .flatMap(({ category }) => lineageByCategoryId.get(category.id) ?? categoryLineage(store, category))
+      .map(({ id }) => id),
+  );
   return store.categories.filter(({ id }) => included.has(id));
 }
 
@@ -208,34 +287,42 @@ function productPredicates(query: URLSearchParams) {
   };
 }
 
+export const CATALOG_PAGE_SIZE = 24;
+export const MAX_CARD_PREVIEW_IMAGES = 5;
+
 function productPage(products: Product[], query: URLSearchParams) {
   const sort = query.has("sort") ? fieldChoice(query.get("sort"), sortLabels, "sort") : null;
   const page = integerParam(query, "page", 1);
-  const pageSize = integerParam(query, "pageSize", 24, 100);
+  const pageSize = integerParam(query, "pageSize", CATALOG_PAGE_SIZE, 100);
   const ordered = sort ? [...products].sort((first, second) => sort === "price_asc" ? first.price - second.price : second.price - first.price) : products;
   return paginate(ordered, page, pageSize);
 }
 
 export async function listProducts(query: URLSearchParams, origin?: string, selection?: CatalogSelection) {
   const predicates = Object.values(productPredicates(query));
-  const products = catalogProducts(await readStore(), { category: query.get("category") }, selection);
+  const products = catalogProducts(await getSnapshot(), { category: query.get("category") }, selection);
   const slice = productPage(products.filter((product) => predicates.every((matches) => matches(product))), query);
   return { ...slice, items: slice.items.map((product) => card(product, origin)) };
 }
 
-const facetValues: Record<OptionFacet, (product: Product) => string[]> = {
-  size: ({ sizes }) => unique(sizes.filter(({ inventory }) => inventory > 0).map(({ size }) => size)),
-  color: ({ color }) => [color],
-  style: ({ styles }) => unique(styles.map(({ slug }) => slug)),
-  gender: ({ gender }) => [gender],
-  season: ({ season }) => [season],
-};
+export type CatalogCard = ProductCard & { previewImages: string[] };
 
-type CatalogCard = ProductCard & { previewImageUrl?: string };
+function catalogCard(product: Product, origin?: string): CatalogCard {
+  const primary = card(product, origin);
+  const previewImages: string[] = [];
+  for (const { url } of listImages(product.images)) {
+    const resolved = imageForOrigin(url, origin);
+    if (!previewImages.includes(resolved)) previewImages.push(resolved);
+    if (previewImages.length >= MAX_CARD_PREVIEW_IMAGES) break;
+  }
+  if (!previewImages.length) previewImages.push(primary.imageUrl);
+  return { ...primary, previewImages };
+}
 
 export async function getCatalogView(query: URLSearchParams, category?: string, selection?: CatalogSelection) {
-  const store = await readStore();
-  const products = catalogProducts(store, { category }, selection);
+  const snapshot = await getSnapshot();
+  const { store, facetValuesByProductId } = snapshot;
+  const products = catalogProducts(snapshot, { category }, selection);
   const styles = new Map(store.styles.map(({ slug, name }) => [slug, name]));
   const counts = {
     size: new Map<string, number>(), color: new Map<string, number>(), style: new Map<string, number>(),
@@ -256,16 +343,28 @@ export async function getCatalogView(query: URLSearchParams, category?: string, 
   let priceMax = -Infinity;
   const matching: Product[] = [];
   for (const product of products) {
-    const misses = predicates ? optionFacets.filter((name) => !predicates[name](product)) : [];
+    let missCount = 0;
+    let firstMiss: OptionFacet | null = null;
+    if (predicates) {
+      for (const name of optionFacets) {
+        if (!predicates[name](product)) {
+          missCount++;
+          if (missCount === 1) firstMiss = name;
+          else break;
+        }
+      }
+    }
     const priceMatches = predicates?.price(product) ?? true;
-    if (!misses.length && priceMatches) matching.push(product);
+    if (missCount === 0 && priceMatches) matching.push(product);
     priceMin = Math.min(priceMin, product.price);
     priceMax = Math.max(priceMax, product.price);
 
+    const productFacets = facetValuesByProductId.get(product.id)!;
     for (const facet of optionFacets) {
-      const contributes = priceMatches && (misses.length === 0 || (misses.length === 1 && misses[0] === facet));
-      for (const value of facetValues[facet](product)) {
-        counts[facet].set(value, (counts[facet].get(value) ?? 0) + Number(contributes));
+      const contributes = priceMatches && (missCount === 0 || (missCount === 1 && firstMiss === facet));
+      const increment = contributes ? 1 : 0;
+      for (const value of productFacets[facet]) {
+        counts[facet].set(value, (counts[facet].get(value) ?? 0) + increment);
       }
     }
   }
@@ -281,11 +380,7 @@ export async function getCatalogView(query: URLSearchParams, category?: string, 
   if (!error) {
     try {
       const slice = productPage(matching, query);
-      page = { ...slice, items: slice.items.map((product) => {
-        const primary = card(product);
-        const alternate = listImages(product.images).find(({ url }) => url !== primary.imageUrl);
-        return { ...primary, previewImageUrl: alternate?.url };
-      }) };
+      page = { ...slice, items: slice.items.map((product) => catalogCard(product)) };
     } catch (issue) {
       if (!(issue instanceof MockError)) throw issue;
       error = issue.message;
@@ -295,13 +390,13 @@ export async function getCatalogView(query: URLSearchParams, category?: string, 
 }
 
 export async function getProduct(id: string, origin?: string) {
-  const product = (await readStore()).products.find((item) => item.id === id.toLowerCase());
+  const product = (await getSnapshot()).productsById.get(id.toLowerCase());
   if (!product) fail(404, "Товар не найден.");
   return withImageOrigin(product, origin);
 }
 
 export async function getCatalogFilters(style?: string | null, category?: string | null, selection?: CatalogSelection): Promise<CatalogFilters> {
-  const products = catalogProducts(await readStore(), { style, category }, selection);
+  const products = catalogProducts(await getSnapshot(), { style, category }, selection);
   const prices = products.map(({ price }) => price);
   return {
     genders: unique(products.map(({ gender }) => gender)),
@@ -316,7 +411,7 @@ export async function getCatalogFilters(style?: string | null, category?: string
 
 export async function listCollection(kind: Collection, query: URLSearchParams, origin?: string) {
   const limit = integerParam(query, "limit", 8, 24);
-  const { products } = await readStore();
+  const { products } = (await getSnapshot()).store;
   return collectionProducts(products, kind).slice(0, limit).map((product) => card(product, origin));
 }
 
@@ -388,7 +483,7 @@ export function createCategory(token: string | undefined, value: unknown) {
 
 export async function listAdminProducts(token: string | undefined, query: URLSearchParams, origin?: string) {
   requireAdmin(token);
-  const page = paginate((await readStore()).products, integerParam(query, "page", 1), integerParam(query, "pageSize", 24, 100));
+  const page = paginate((await getSnapshot()).store.products, integerParam(query, "page", 1), integerParam(query, "pageSize", 24, 100));
   return { ...page, items: page.items.map((product) => withImageOrigin(product, origin)) };
 }
 

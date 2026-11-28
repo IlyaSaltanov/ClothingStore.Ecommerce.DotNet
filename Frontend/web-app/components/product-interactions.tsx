@@ -13,7 +13,16 @@ export function ProductGallery({ images, name }: { images: ProductImage[]; name:
   return (
     <div className="product-gallery">
       <div className="gallery-plate">
-        <Image src={src} alt={`${name}, фото ${active + 1}`} fill sizes="(max-width: 760px) 92vw, 54vw" loading="eager" unoptimized={!src.startsWith("/")} />
+        <Image
+          src={src}
+          alt={`${name}, фото ${active + 1}`}
+          fill
+          sizes="(max-width: 760px) calc(100vw - 3rem), (max-width: 1480px) 47vw, 700px"
+          preload={active === 0}
+          loading={active === 0 ? undefined : "eager"}
+          fetchPriority={active === 0 ? "high" : undefined}
+          unoptimized={!src.startsWith("/")}
+        />
       </div>
       {images.length > 1 && (
         <div className="gallery-thumbnails" aria-label="Фотографии товара">
