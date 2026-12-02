@@ -19,6 +19,12 @@ builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
+using (var scope = app.Services.CreateScope())
+{
+    ApplicationDbContext database = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    database.Database.Migrate();
+}
+
 app.UseSwagger();
 app.UseSwaggerUI();
 
