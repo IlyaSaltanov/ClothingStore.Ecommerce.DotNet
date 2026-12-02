@@ -1,0 +1,34 @@
+import type { Metadata } from "next";
+import { Suspense, type ReactNode } from "react";
+import { CatalogSearch, SearchForm } from "../components/catalog-search";
+import { Wordmark } from "../components/shop";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: { default: "ClothingStore — одежда на каждый день", template: "%s · ClothingStore" },
+  description: "Одежда, кроссовки и аксессуары. Выберите свой стиль и посмотрите вещи в наличии.",
+};
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  const landingUrl = process.env.NEXT_PUBLIC_LANDING_URL?.trim() || "http://localhost:3002";
+  return (
+    <html lang="ru">
+      <body>
+        <a className="skip-link" href="#main-content">К содержанию</a>
+        <header className="app-bar">
+          <div className="shell app-bar-inner">
+            <Wordmark />
+            <Suspense fallback={<SearchForm />}><CatalogSearch /></Suspense>
+          </div>
+        </header>
+        <main id="main-content">{children}</main>
+        <footer className="app-footer">
+          <div className="shell footer-inner">
+            <small>© ClothingStore</small>
+            <a href={landingUrl}>О магазине</a>
+          </div>
+        </footer>
+      </body>
+    </html>
+  );
+}

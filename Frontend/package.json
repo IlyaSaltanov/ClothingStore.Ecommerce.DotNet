@@ -1,0 +1,15 @@
+{
+  "name": "clothing-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": ["landing", "web-app"],
+  "scripts": {
+    "dev:landing": "npm run dev --workspace @clothing/landing",
+    "dev:app": "npm run dev --workspace @clothing/web-app",
+    "start:landing": "npm run start --workspace @clothing/landing",
+    "start:app": "npm run start --workspace @clothing/web-app",
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "lint": "npm run lint --workspaces"
+  }
+}

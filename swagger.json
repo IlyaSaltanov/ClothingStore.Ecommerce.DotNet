@@ -1,0 +1,822 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Clothing Store API",
+    "version": "1.0.0",
+    "description": "Контракт MVP интернет-магазина современной молодёжной одежды для фронтенда. В ассортименте кроссовки, одежда и аксессуары. Покупатель выбирает стиль, а не вид спорта. Витрина открыта без регистрации. Вход нужен только администратору.\n\nПокупательский путь: главная → стиль → категория → карточка. На главной есть подборки «Новинки» и «Популярные». В каталоге работают фильтры и сортировка по цене.\n\nКорзина, оплата, отзывы, личный кабинет и поиск в эту версию не входят.\n\nСкидка в процентах считается на сервере: округление ((oldPrice − price) / oldPrice) × 100. Если старой цены нет, oldPrice и discountPercent равны null."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:5216",
+      "description": "Локальный бэкенд"
+    }
+  ],
+  "tags": [
+    { "name": "Catalog", "description": "Витрина для покупателя, без авторизации" },
+    { "name": "Collections", "description": "Подборки главной страницы" },
+    { "name": "Auth", "description": "Вход администратора" },
+    { "name": "Admin", "description": "Публикация стилей, категорий и товаров" }
+  ],
+  "paths": {
+    "/api/styles": {
+      "get": {
+        "tags": ["Catalog"],
+        "operationId": "listStyles",
+        "summary": "Список стилей",
+        "description": "Стили для главной: стритвир, кэжуал, минимализм, Y2K, оверсайз, смарт, винтаж. У товара их может быть несколько.",
+        "responses": {
+          "200": {
+            "description": "Список стилей",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/Style" }
+                },
+                "example": [
+                  { "id": "6f1c2a40-1b7e-4c1a-9a11-0c1a2b3c4d01", "name": "Стритвир", "slug": "streetwear" },
+                  { "id": "6f1c2a40-1b7e-4c1a-9a11-0c1a2b3c4d02", "name": "Кэжуал", "slug": "casual" },
+                  { "id": "6f1c2a40-1b7e-4c1a-9a11-0c1a2b3c4d03", "name": "Минимализм", "slug": "minimal" },
+                  { "id": "6f1c2a40-1b7e-4c1a-9a11-0c1a2b3c4d04", "name": "Y2K", "slug": "y2k" },
+                  { "id": "6f1c2a40-1b7e-4c1a-9a11-0c1a2b3c4d05", "name": "Оверсайз", "slug": "oversized" },
+                  { "id": "6f1c2a40-1b7e-4c1a-9a11-0c1a2b3c4d06", "name": "Смарт", "slug": "smart" },
+                  { "id": "6f1c2a40-1b7e-4c1a-9a11-0c1a2b3c4d07", "name": "Винтаж", "slug": "vintage" }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/categories": {
+      "get": {
+        "tags": ["Catalog"],
+        "operationId": "listCategories",
+        "summary": "Список категорий",
+        "description": "Плоский список. Дерево строится по parentId: одежда → худи, обувь → кроссовки.",
+        "parameters": [
+          {
+            "name": "style",
+            "in": "query",
+            "description": "Оставить категории, в которых есть товары этого стиля. Slug из списка стилей.",
+            "schema": { "type": "string", "example": "streetwear" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Список категорий",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/Category" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/products": {
+      "get": {
+        "tags": ["Catalog"],
+        "operationId": "listProducts",
+        "summary": "Каталог товаров",
+        "description": "Список карточек для категории или стиля. Фильтры сужают выборку, сортировка меняет только порядок. Страница не больше 100 товаров.",
+        "parameters": [
+          {
+            "name": "style",
+            "in": "query",
+            "description": "Slug стиля. Товар попадает в выдачу, если этот стиль у него указан.",
+            "schema": { "type": "string", "example": "streetwear" }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "description": "Slug категории.",
+            "schema": { "type": "string", "example": "sneakers" }
+          },
+          {
+            "name": "gender",
+            "in": "query",
+            "description": "Пол. Можно передать несколько значений: gender=male&gender=unisex.",
+            "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Gender" } },
+            "style": "form",
+            "explode": true
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Размер. Товар остаётся, если такой размер есть и остаток больше нуля. У одежды это XS–XL, у кроссовок — 36–45.",
+            "schema": { "type": "array", "items": { "type": "string" } },
+            "style": "form",
+            "explode": true
+          },
+          {
+            "name": "color",
+            "in": "query",
+            "description": "Цвет, как он записан у товара.",
+            "schema": { "type": "array", "items": { "type": "string" } },
+            "style": "form",
+            "explode": true
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "description": "Сезон. Можно передать несколько значений.",
+            "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Season" } },
+            "style": "form",
+            "explode": true
+          },
+          {
+            "name": "priceMin",
+            "in": "query",
+            "description": "Нижняя граница цены, включительно. Сравнивается с актуальной ценой.",
+            "schema": { "type": "number", "minimum": 0, "example": 5000 }
+          },
+          {
+            "name": "priceMax",
+            "in": "query",
+            "description": "Верхняя граница цены, включительно.",
+            "schema": { "type": "number", "minimum": 0, "example": 20000 }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Сортировка. Без параметра порядок задаёт сервер.",
+            "schema": { "$ref": "#/components/schemas/ProductSort" }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 1, "default": 1 }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 24 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Страница каталога",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ProductCardPage" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" }
+        }
+      }
+    },
+    "/api/products/{id}": {
+      "get": {
+        "tags": ["Catalog"],
+        "operationId": "getProduct",
+        "summary": "Карточка товара",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Товар",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Product" },
+                "example": {
+                  "id": "8a1b2c3d-4e5f-6789-abcd-ef0123456789",
+                  "name": "Кроссовки «Nova»",
+                  "shortDescription": "Белые кроссовки на каждый день",
+                  "description": "Низкий силуэт, мягкий ворот и светлая подошва. Носятся с джинсами и с широкими брюками.",
+                  "price": 11990,
+                  "oldPrice": 14990,
+                  "discountPercent": 20,
+                  "isNew": true,
+                  "gender": "unisex",
+                  "season": "demi",
+                  "color": "белый",
+                  "category": {
+                    "id": "c1000000-0000-4000-8000-000000000002",
+                    "name": "Кроссовки",
+                    "slug": "sneakers",
+                    "parentId": "c1000000-0000-4000-8000-000000000001"
+                  },
+                  "styles": [
+                    { "id": "6f1c2a40-1b7e-4c1a-9a11-0c1a2b3c4d01", "name": "Стритвир", "slug": "streetwear" },
+                    { "id": "6f1c2a40-1b7e-4c1a-9a11-0c1a2b3c4d02", "name": "Кэжуал", "slug": "casual" }
+                  ],
+                  "images": [
+                    { "url": "https://cdn.example.com/products/nova-1.jpg", "sortOrder": 0 },
+                    { "url": "https://cdn.example.com/products/nova-2.jpg", "sortOrder": 1 }
+                  ],
+                  "sizes": [
+                    { "size": "40", "inventory": 0 },
+                    { "size": "41", "inventory": 4 },
+                    { "size": "42", "inventory": 2 }
+                  ],
+                  "characteristics": [
+                    { "name": "Верх", "value": "кожа и текстиль" },
+                    { "name": "Посадка", "value": "стандарт" }
+                  ]
+                }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/api/catalog/filters": {
+      "get": {
+        "tags": ["Catalog"],
+        "operationId": "getCatalogFilters",
+        "summary": "Значения фильтров для текущей выборки",
+        "description": "Списки пола, размера, цвета и сезона, которые реально есть у товаров с учётом стиля и категории. Нужен, чтобы не показывать пустые пункты фильтра.",
+        "parameters": [
+          {
+            "name": "style",
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Доступные значения фильтров",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CatalogFilters" },
+                "example": {
+                  "genders": ["male", "female", "unisex"],
+                  "seasons": ["demi", "summer"],
+                  "sizes": ["40", "41", "42", "43"],
+                  "colors": ["белый", "чёрный"],
+                  "priceMin": 3990,
+                  "priceMax": 18990
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collections/new": {
+      "get": {
+        "tags": ["Collections"],
+        "operationId": "listNewProducts",
+        "summary": "Подборка «Новинки»",
+        "description": "Товары с меткой isNew. Состав подборки задаётся меткой, а не категорией.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 24, "default": 8 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Новинки",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/ProductCard" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collections/popular": {
+      "get": {
+        "tags": ["Collections"],
+        "operationId": "listPopularProducts",
+        "summary": "Подборка «Популярные»",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 24, "default": 8 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Популярные товары",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/ProductCard" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "tags": ["Auth"],
+        "operationId": "login",
+        "summary": "Вход администратора",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/LoginRequest" },
+              "example": { "email": "admin@store.local", "password": "secret" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Токен для заголовка Authorization: Bearer {accessToken}",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/LoginResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/api/admin/styles": {
+      "post": {
+        "tags": ["Admin"],
+        "operationId": "createStyle",
+        "summary": "Создать стиль",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateStyleRequest" },
+              "example": { "name": "Стритвир", "slug": "streetwear" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Стиль создан",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Style" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/api/admin/categories": {
+      "post": {
+        "tags": ["Admin"],
+        "operationId": "createCategory",
+        "summary": "Создать категорию",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateCategoryRequest" },
+              "example": {
+                "name": "Кроссовки",
+                "slug": "sneakers",
+                "parentId": "c1000000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Категория создана",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Category" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/api/admin/products": {
+      "get": {
+        "tags": ["Admin"],
+        "operationId": "listAdminProducts",
+        "summary": "Список товаров для панели администратора",
+        "description": "Те же карточки, что в каталоге, но полные: с размерами, остатками и характеристиками.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 1, "default": 1 }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 24 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Страница товаров",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ProductPage" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      },
+      "post": {
+        "tags": ["Admin"],
+        "operationId": "createProduct",
+        "summary": "Опубликовать товар",
+        "description": "Одна форма для кроссовок, худи и аксессуара. Размерная сетка задаётся массивом sizes: у худи несколько буквенных размеров, у кроссовок — числа, у кепки может быть один размер.",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpsertProductRequest" },
+              "example": {
+                "name": "Кроссовки «Nova»",
+                "shortDescription": "Белые кроссовки на каждый день",
+                "description": "Низкий силуэт, мягкий ворот и светлая подошва. Носятся с джинсами и с широкими брюками.",
+                "price": 11990,
+                "oldPrice": 14990,
+                "isNew": true,
+                "categoryId": "c1000000-0000-4000-8000-000000000002",
+                "styleIds": [
+                  "6f1c2a40-1b7e-4c1a-9a11-0c1a2b3c4d01",
+                  "6f1c2a40-1b7e-4c1a-9a11-0c1a2b3c4d02"
+                ],
+                "gender": "unisex",
+                "season": "demi",
+                "color": "белый",
+                "images": [
+                  { "url": "https://cdn.example.com/products/nova-1.jpg", "sortOrder": 0 }
+                ],
+                "sizes": [
+                  { "size": "40", "inventory": 0 },
+                  { "size": "41", "inventory": 4 }
+                ],
+                "characteristics": [
+                  { "name": "Верх", "value": "кожа и текстиль" }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Товар опубликован и виден в каталоге",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Product" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/api/admin/products/{id}": {
+      "put": {
+        "tags": ["Admin"],
+        "operationId": "updateProduct",
+        "summary": "Обновить товар",
+        "description": "Тело заменяет карточку целиком, включая фото, размеры и характеристики.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpsertProductRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Товар обновлён",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Product" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Токен из POST /api/auth/login"
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Некорректные поля или параметры запроса",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" },
+            "example": {
+              "message": "Проверьте поля товара",
+              "errors": { "price": ["Цена должна быть больше нуля"] }
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Нет токена или токен недействителен",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" },
+            "example": { "message": "Требуется вход администратора" }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Запись не найдена",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" },
+            "example": { "message": "Товар не найден" }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Slug уже занят",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" },
+            "example": { "message": "Такой slug уже есть" }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Gender": {
+        "type": "string",
+        "enum": ["male", "female", "unisex"],
+        "description": "male — мужской, female — женский, unisex — унисекс"
+      },
+      "Season": {
+        "type": "string",
+        "enum": ["winter", "demi", "summer"],
+        "description": "winter — зима, demi — демисезон, summer — лето"
+      },
+      "ProductSort": {
+        "type": "string",
+        "enum": ["price_asc", "price_desc"]
+      },
+      "Style": {
+        "type": "object",
+        "description": "Стиль образа: стритвир, кэжуал, минимализм и другие. Это не вид спорта.",
+        "required": ["id", "name", "slug"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "name": { "type": "string", "example": "Стритвир" },
+          "slug": { "type": "string", "example": "streetwear" }
+        }
+      },
+      "Category": {
+        "type": "object",
+        "required": ["id", "name", "slug"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "name": { "type": "string", "example": "Кроссовки" },
+          "slug": { "type": "string", "example": "sneakers" },
+          "parentId": { "type": "string", "format": "uuid", "nullable": true }
+        }
+      },
+      "ProductImage": {
+        "type": "object",
+        "required": ["url", "sortOrder"],
+        "properties": {
+          "url": { "type": "string", "format": "uri" },
+          "sortOrder": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "ProductSize": {
+        "type": "object",
+        "required": ["size", "inventory"],
+        "properties": {
+          "size": {
+            "type": "string",
+            "example": "42",
+            "description": "Подпись размера. У одежды XS–XL, у кроссовок 36–45."
+          },
+          "inventory": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Остаток. 0 значит, что размера нет в наличии."
+          }
+        }
+      },
+      "Characteristic": {
+        "type": "object",
+        "required": ["name", "value"],
+        "properties": {
+          "name": { "type": "string", "example": "Материал" },
+          "value": { "type": "string", "example": "хлопок" }
+        }
+      },
+      "ProductCard": {
+        "type": "object",
+        "description": "Краткая карточка для списка и подборок.",
+        "required": ["id", "name", "shortDescription", "price", "isNew", "imageUrl"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "name": { "type": "string" },
+          "shortDescription": { "type": "string" },
+          "price": { "type": "number", "minimum": 0, "description": "Актуальная цена, рубли" },
+          "oldPrice": { "type": "number", "minimum": 0, "nullable": true },
+          "discountPercent": { "type": "integer", "minimum": 1, "maximum": 99, "nullable": true },
+          "isNew": { "type": "boolean" },
+          "imageUrl": { "type": "string", "format": "uri", "description": "Первое фото по sortOrder" }
+        }
+      },
+      "ProductCardPage": {
+        "type": "object",
+        "required": ["items", "page", "pageSize", "total"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/ProductCard" } },
+          "page": { "type": "integer", "minimum": 1 },
+          "pageSize": { "type": "integer", "minimum": 1 },
+          "total": { "type": "integer", "minimum": 0, "description": "Число товаров после фильтров, до пагинации" }
+        }
+      },
+      "Product": {
+        "type": "object",
+        "required": ["id", "name", "shortDescription", "description", "price", "isNew", "gender", "season", "color", "category", "styles", "images", "sizes", "characteristics"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "name": { "type": "string" },
+          "shortDescription": { "type": "string" },
+          "description": { "type": "string" },
+          "price": { "type": "number", "minimum": 0 },
+          "oldPrice": { "type": "number", "minimum": 0, "nullable": true },
+          "discountPercent": { "type": "integer", "nullable": true },
+          "isNew": { "type": "boolean" },
+          "gender": { "$ref": "#/components/schemas/Gender" },
+          "season": { "$ref": "#/components/schemas/Season" },
+          "color": { "type": "string" },
+          "category": { "$ref": "#/components/schemas/Category" },
+          "styles": { "type": "array", "items": { "$ref": "#/components/schemas/Style" } },
+          "images": { "type": "array", "items": { "$ref": "#/components/schemas/ProductImage" } },
+          "sizes": { "type": "array", "items": { "$ref": "#/components/schemas/ProductSize" } },
+          "characteristics": { "type": "array", "items": { "$ref": "#/components/schemas/Characteristic" } }
+        }
+      },
+      "ProductPage": {
+        "type": "object",
+        "required": ["items", "page", "pageSize", "total"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/Product" } },
+          "page": { "type": "integer", "minimum": 1 },
+          "pageSize": { "type": "integer", "minimum": 1 },
+          "total": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "CatalogFilters": {
+        "type": "object",
+        "required": ["genders", "seasons", "sizes", "colors", "priceMin", "priceMax"],
+        "properties": {
+          "genders": { "type": "array", "items": { "$ref": "#/components/schemas/Gender" } },
+          "seasons": { "type": "array", "items": { "$ref": "#/components/schemas/Season" } },
+          "sizes": { "type": "array", "items": { "type": "string" } },
+          "colors": { "type": "array", "items": { "type": "string" } },
+          "priceMin": { "type": "number", "nullable": true, "description": "Минимальная актуальная цена в выборке. null, если товаров нет." },
+          "priceMax": { "type": "number", "nullable": true }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": ["email", "password"],
+        "properties": {
+          "email": { "type": "string", "format": "email" },
+          "password": { "type": "string", "format": "password" }
+        }
+      },
+      "LoginResponse": {
+        "type": "object",
+        "required": ["accessToken", "tokenType", "expiresIn"],
+        "properties": {
+          "accessToken": { "type": "string" },
+          "tokenType": { "type": "string", "example": "Bearer" },
+          "expiresIn": { "type": "integer", "description": "Срок жизни токена в секундах", "example": 3600 }
+        }
+      },
+      "CreateStyleRequest": {
+        "type": "object",
+        "required": ["name", "slug"],
+        "properties": {
+          "name": { "type": "string" },
+          "slug": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" }
+        }
+      },
+      "CreateCategoryRequest": {
+        "type": "object",
+        "required": ["name", "slug"],
+        "properties": {
+          "name": { "type": "string" },
+          "slug": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+          "parentId": { "type": "string", "format": "uuid", "nullable": true }
+        }
+      },
+      "UpsertProductRequest": {
+        "type": "object",
+        "required": ["name", "shortDescription", "description", "price", "isNew", "categoryId", "styleIds", "gender", "season", "color", "images", "sizes"],
+        "properties": {
+          "name": { "type": "string" },
+          "shortDescription": { "type": "string" },
+          "description": { "type": "string" },
+          "price": { "type": "number", "exclusiveMinimum": true, "minimum": 0 },
+          "oldPrice": {
+            "type": "number",
+            "minimum": 0,
+            "nullable": true,
+            "description": "Старая цена. Должна быть больше price. null, если скидки нет."
+          },
+          "isNew": { "type": "boolean" },
+          "categoryId": { "type": "string", "format": "uuid" },
+          "styleIds": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Один или несколько стилей, к которым относится вещь.",
+            "items": { "type": "string", "format": "uuid" }
+          },
+          "gender": { "$ref": "#/components/schemas/Gender" },
+          "season": { "$ref": "#/components/schemas/Season" },
+          "color": { "type": "string" },
+          "images": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/components/schemas/ProductImage" }
+          },
+          "sizes": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/components/schemas/ProductSize" }
+          },
+          "characteristics": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Characteristic" }
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["message"],
+        "properties": {
+          "message": { "type": "string" },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
