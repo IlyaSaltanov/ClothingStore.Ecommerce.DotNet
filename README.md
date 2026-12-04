@@ -26,6 +26,43 @@
 
 ---
 
+## 🐳 Запуск всего проекта в Docker
+
+Проект полностью контейнеризован и поднимается одной командой из корня репозитория:
+
+```sh
+docker compose up --build
+```
+
+При необходимости переопределить порты или параметры БД скопируйте `.env.example` в `.env`:
+
+```sh
+cp .env.example .env
+```
+
+### Сервисы в `docker-compose.yml`
+
+- **`gateway`** (`nginx:1.27-alpine`, порт `80`) — единая точка входа для всего приложения:
+  - `/` → лендинг (`landing`)
+  - `/shop` и `/shop/admin` → витрина и админ-панель (`web-app`)
+  - `/api/*`, `/swagger`, `/health` → ASP.NET Core Web API (`api`)
+- **`landing`** (Next.js 16 standalone) — лендинг.
+- **`web-app`** (Next.js 16 standalone) — каталог, карточки товаров и админ-панель (данные админки сохраняются в volume `clothingstore-mock-db`).
+- **`api`** (ASP.NET Core 10) — REST API с автоматическим применением EF Core миграций при старте (также доступен напрямую на порту `5216`).
+- **`postgres`** (PostgreSQL 16) — база данных с постоянным хранением в volume `clothingstore-pg` (порт `5433`).
+
+### Адреса после запуска
+
+| Раздел | URL |
+| :--- | :--- |
+| Лендинг | http://localhost |
+| Витрина магазина | http://localhost/shop |
+| Панель администратора (`admin@store.local` / `secret`) | http://localhost/shop/admin |
+| Swagger UI (.NET API) | http://localhost/swagger |
+| Healthcheck API + БД | http://localhost/health |
+
+---
+
 ## ✅ Требуемый результат
 Полнофункциональная e-commerce платформа для магазина одежды, включающая:
 1. Клиентскую часть с каталогом, корзиной и оформлением заказов.

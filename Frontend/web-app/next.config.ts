@@ -4,7 +4,11 @@ const storefrontCacheControl = [
   { key: "Cache-Control", value: "private, no-cache, must-revalidate" },
 ];
 
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH?.trim().replace(/\/+$/, "") || "";
+
 const config: NextConfig = {
+  output: "standalone",
+  ...(basePath ? { basePath } : {}),
   devIndicators: false,
   poweredByHeader: false,
   images: {

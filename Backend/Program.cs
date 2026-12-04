@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using ClothingStore.Api.Data;
 using ClothingStore.Api.Models;
@@ -14,6 +15,21 @@ var connectionString =
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(connectionString));
 
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy =>
+        policy.AllowAnyOrigin()
+              .AllowAnyHeader()
+              .AllowAnyMethod());
+});
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
@@ -25,8 +41,19 @@ using (var scope = app.Services.CreateScope())
     database.Database.Migrate();
 }
 
+app.UseForwardedHeaders();
+app.UseCors();
+
 app.UseSwagger();
 app.UseSwaggerUI();
+
+app.MapGet("/health", async (ApplicationDbContext database, CancellationToken cancellationToken) =>
+{
+    bool canConnect = await database.Database.CanConnectAsync(cancellationToken);
+    return canConnect
+        ? Results.Ok(new { status = "healthy" })
+        : Results.Json(new { status = "unhealthy" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+});
 
 IResult GetAllProducts(ApplicationDbContext database)
 {

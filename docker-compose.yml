@@ -1,31 +1,133 @@
 services:
   postgres:
     image: postgres:16
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: clothingstore
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-clothingstore}
     ports:
-      - "5433:5432"
+      - "${POSTGRES_PORT:-5433}:5432"
     volumes:
       - clothingstore-pg:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d clothingstore"]
-      interval: 2s
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-clothingstore}"]
+      interval: 5s
       timeout: 5s
       retries: 20
+      start_period: 5s
+    networks:
+      - clothingstore
 
   api:
     build:
       context: ./Backend
-    ports:
-      - "5216:8080"
+      dockerfile: Dockerfile
+    restart: unless-stopped
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=clothingstore;Username=postgres;Password=postgres
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-clothingstore};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "${API_PORT:-5216}:8080"
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - clothingstore
+
+  web-app:
+    build:
+      context: ./Frontend
+      dockerfile: Dockerfile
+      target: web-app
+      args:
+        NEXT_PUBLIC_BASE_PATH: ${WEB_APP_BASE_PATH:-/shop}
+        NEXT_PUBLIC_LANDING_URL: ${LANDING_URL:-/}
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_BASE_PATH: ${WEB_APP_BASE_PATH:-/shop}
+      LANDING_URL: ${LANDING_URL:-/}
+      CLOTHING_MOCK_DB: /data/catalog.json
+    expose:
+      - "3001"
+    volumes:
+      - clothingstore-mock-db:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "const bp=(process.env.NEXT_PUBLIC_BASE_PATH||'').replace(/\\/+$/,'');fetch('http://127.0.0.1:3001'+bp+'/api/styles').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - clothingstore
+
+  landing:
+    build:
+      context: ./Frontend
+      dockerfile: Dockerfile
+      target: landing
+      args:
+        NEXT_PUBLIC_WEB_APP_URL: ${WEB_APP_URL:-/shop}
+    restart: unless-stopped
+    expose:
+      - "3002"
+    depends_on:
+      web-app:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3002/').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - clothingstore
+
+  gateway:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-80}:80"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      landing:
+        condition: service_healthy
+      web-app:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - clothingstore
 
 volumes:
   clothingstore-pg:
+  clothingstore-mock-db:
+
+networks:
+  clothingstore:
+    driver: bridge
