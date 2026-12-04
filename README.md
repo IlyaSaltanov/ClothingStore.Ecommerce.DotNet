@@ -47,7 +47,7 @@ cp .env.example .env
   - `/shop` и `/shop/admin` → витрина и админ-панель (`web-app`)
   - `/api/*`, `/swagger`, `/health` → ASP.NET Core Web API (`api`)
 - **`landing`** (Next.js 16 standalone) — лендинг.
-- **`web-app`** (Next.js 16 standalone) — каталог, карточки товаров и админ-панель (данные админки сохраняются в volume `clothingstore-mock-db`).
+- **`web-app`** (Next.js 16 standalone) — каталог, карточки товаров и админ-панель. Подключён к `.NET api` через `BACKEND_API_URL` (`GET /api/products`, `POST /api/products` с синхронизацией товаров в PostgreSQL) с fallback и расширенными атрибутами из `clothingstore-mock-db`.
 - **`api`** (ASP.NET Core 10) — REST API с автоматическим применением EF Core миграций при старте (также доступен напрямую на порту `5216`).
 - **`postgres`** (PostgreSQL 16) — база данных с постоянным хранением в volume `clothingstore-pg` (порт `5433`).
 

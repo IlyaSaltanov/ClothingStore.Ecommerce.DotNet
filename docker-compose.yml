@@ -54,10 +54,14 @@ services:
       NEXT_PUBLIC_BASE_PATH: ${WEB_APP_BASE_PATH:-/shop}
       LANDING_URL: ${LANDING_URL:-/}
       CLOTHING_MOCK_DB: /data/catalog.json
+      BACKEND_API_URL: http://api:8080
     expose:
       - "3001"
     volumes:
       - clothingstore-mock-db:/data
+    depends_on:
+      api:
+        condition: service_healthy
     healthcheck:
       test:
         [

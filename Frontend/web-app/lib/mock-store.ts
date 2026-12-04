@@ -10,6 +10,7 @@ import type {
   Product, ProductCard, ProductImage, ProductSize, Season, Style,
 } from "./contract";
 import { imageSource } from "./assets";
+import { createBackendProduct, fetchBackendProducts, mergeProductsWithBackend } from "./backend-client";
 import { discountPercent, seedCategories, seedPopularity, seedProducts, seedStyles } from "./seed";
 
 type Store = { styles: Style[]; categories: Category[]; products: Product[] };
@@ -91,23 +92,30 @@ async function readStore(): Promise<Store> {
 }
 
 async function loadSnapshot(): Promise<StoreSnapshot> {
-  let key = "ENOENT";
+  let fileKey = "ENOENT";
   let exists = false;
   try {
     const stats = await stat(/* turbopackIgnore: true */ storePath);
-    key = `${stats.mtimeMs}:${stats.size}`;
+    fileKey = `${stats.mtimeMs}:${stats.size}`;
     exists = true;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
 
+  const backendProducts = await fetchBackendProducts();
+  const backendKey = backendProducts
+    ? backendProducts.map((item) => `${item.id}:${item.name}:${item.price}:${item.category}:${item.inventory}`).join("|")
+    : "offline";
+  const key = `${fileKey}::${backendKey}`;
+
   if (mockRuntime.snapshot?.key === key) {
     return mockRuntime.snapshot;
   }
 
-  const store = exists
+  const baseStore = exists
     ? JSON.parse(await readFile(/* turbopackIgnore: true */ storePath, "utf8")) as Store
     : { styles: [...seedStyles], categories: [...seedCategories], products: [...seedProducts] };
+  const store = mergeProductsWithBackend(baseStore, backendProducts);
   const snapshot = buildSnapshot(key, store);
   mockRuntime.snapshot = snapshot;
   return snapshot;
@@ -506,7 +514,7 @@ function characteristic(value: unknown): Characteristic {
   return { name: label(row.name, "characteristics"), value: label(row.value, "characteristics") };
 }
 
-export function saveProduct(token: string | undefined, value: unknown, id?: string, origin?: string) {
+export async function saveProduct(token: string | undefined, value: unknown, id?: string, origin?: string) {
   requireAdmin(token);
   const body = object(value);
   const name = label(body.name, "name");
@@ -529,9 +537,22 @@ export function saveProduct(token: string | undefined, value: unknown, id?: stri
   const sizes = list(body.sizes, "sizes").map(productSize);
   const characteristics = body.characteristics === undefined ? [] : list(body.characteristics, "characteristics", 0).map(characteristic);
 
+  const currentSnapshot = await getSnapshot();
+  const initialCategory = currentSnapshot.store.categories.find((item) => item.id === categoryId);
+  if (!initialCategory) fail(404, "Категория не найдена.", "categoryId");
+  for (const styleId of styleIds) {
+    if (!currentSnapshot.store.styles.some((item) => item.id === styleId)) fail(404, "Один из стилей не найден.", "styleIds");
+  }
+  const normalizedId = id?.toLowerCase();
+  if (normalizedId !== undefined && !currentSnapshot.productsById.has(normalizedId)) fail(404, "Товар не найден.");
+
+  const totalInventory = sizes.reduce((sum, { inventory }) => sum + inventory, 0);
+  const createdOnBackend = normalizedId === undefined
+    ? await createBackendProduct({ name, price, category: initialCategory.slug, inventory: totalInventory })
+    : null;
+
   return changeStore((store) => {
-    const index = id === undefined ? -1 : store.products.findIndex((product) => product.id === id.toLowerCase());
-    if (id !== undefined && index < 0) fail(404, "Товар не найден.");
+    const index = normalizedId === undefined ? -1 : store.products.findIndex((product) => product.id.toLowerCase() === normalizedId);
     const category = store.categories.find((item) => item.id === categoryId);
     if (!category) fail(404, "Категория не найдена.", "categoryId");
     const styles = styleIds.map((styleId) => {
@@ -540,7 +561,7 @@ export function saveProduct(token: string | undefined, value: unknown, id?: stri
       return style;
     });
     const product: Product = {
-      id: index < 0 ? randomUUID() : store.products[index].id,
+      id: index < 0 ? (normalizedId ?? createdOnBackend?.id.toLowerCase() ?? randomUUID()) : store.products[index].id,
       name, shortDescription, description, price, oldPrice, discountPercent: discount,
       isNew, gender, season, color, category, styles, images, sizes, characteristics,
     };
