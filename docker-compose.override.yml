@@ -1,0 +1,14 @@
+# Подхватывается автоматически командой `docker compose up` на локальной машине.
+# На сервере этот файл не используют: там явно указывают docker-compose.server.yml.
+services:
+  postgres:
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+
+  api:
+    ports:
+      - "${API_PORT:-5216}:8080"
+
+  gateway:
+    ports:
+      - "${APP_PORT:-80}:80"

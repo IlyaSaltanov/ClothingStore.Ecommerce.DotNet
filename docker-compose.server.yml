@@ -1,0 +1,11 @@
+# Сервер, где 80/443 уже заняты Caddy проекта audio-recorder.
+# Публичных портов нет. Caddy ходит в контейнер clothingstore-gateway по сети web.
+services:
+  gateway:
+    container_name: clothingstore-gateway
+    networks:
+      - web
+
+networks:
+  web:
+    external: true

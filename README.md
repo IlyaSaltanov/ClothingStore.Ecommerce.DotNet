@@ -42,14 +42,14 @@ cp .env.example .env
 
 ### Сервисы в `docker-compose.yml`
 
-- **`gateway`** (`nginx:1.27-alpine`, порт `80`) — единая точка входа для всего приложения:
+- **`gateway`** (`nginx:1.27-alpine`) — единая точка входа для всего приложения. Локально слушает порт `80` (его добавляет `docker-compose.override.yml`). Сертификат не выпускает: на сервере HTTPS делает уже запущенный Caddy, см. `deploy/SERVER.md`.
   - `/` → лендинг (`landing`)
   - `/shop` и `/shop/admin` → витрина и админ-панель (`web-app`)
   - `/api/*`, `/swagger`, `/health` → ASP.NET Core Web API (`api`)
 - **`landing`** (Next.js 16 standalone) — лендинг.
 - **`web-app`** (Next.js 16 standalone) — каталог, карточки товаров и админ-панель. Подключён к `.NET api` через `BACKEND_API_URL` (`GET /api/products`, `POST /api/products` с синхронизацией товаров в PostgreSQL) с fallback и расширенными атрибутами из `clothingstore-mock-db`.
-- **`api`** (ASP.NET Core 10) — REST API с автоматическим применением EF Core миграций при старте (также доступен напрямую на порту `5216`).
-- **`postgres`** (PostgreSQL 16) — база данных с постоянным хранением в volume `clothingstore-pg` (порт `5433`).
+- **`api`** (ASP.NET Core 10) — REST API с автоматическим применением EF Core миграций при старте. Локально также доступен напрямую на порту `5216`.
+- **`postgres`** (PostgreSQL 16) — база данных с постоянным хранением в volume `clothingstore-pg`. Локально порт `5433`, на сервере наружу не публикуется.
 
 ### Адреса после запуска
 
@@ -60,6 +60,8 @@ cp .env.example .env
 | Панель администратора (`admin@store.local` / `secret`) | http://localhost/shop/admin |
 | Swagger UI (.NET API) | http://localhost/swagger |
 | Healthcheck API + БД | http://localhost/health |
+
+Локальная команда `docker compose up --build` сама подхватывает `docker-compose.override.yml` и открывает порты `80`, `5216` и `5433`. На сервере этот файл не используется.
 
 ---
 
