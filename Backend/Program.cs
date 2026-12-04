@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using ClothingStore.Api.Data;
 using ClothingStore.Api.Models;
@@ -5,6 +6,8 @@ using ClothingStore.Api.Dtos;
 
 
 var builder = WebApplication.CreateBuilder(args);
+
+string[] corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
 
 var connectionString =
     builder.Configuration.GetConnectionString("DefaultConnection")
@@ -17,7 +20,25 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+if (corsOrigins.Length > 0)
+{
+    builder.Services.AddCors(options =>
+    {
+        options.AddDefaultPolicy(policy =>
+            policy.WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod());
+    });
+}
+
 var app = builder.Build();
+
+app.UseForwardedHeaders();
 
 using (var scope = app.Services.CreateScope())
 {
@@ -27,6 +48,11 @@ using (var scope = app.Services.CreateScope())
 
 app.UseSwagger();
 app.UseSwaggerUI();
+
+if (corsOrigins.Length > 0)
+{
+    app.UseCors();
+}
 
 IResult GetAllProducts(ApplicationDbContext database)
 {

@@ -27,5 +27,22 @@ services:
       postgres:
         condition: service_healthy
 
+  web:
+    build:
+      context: ./Frontend
+      dockerfile: web-app/Dockerfile
+      args:
+        NEXT_PUBLIC_LANDING_URL: http://localhost:3002
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: "3000"
+      CLOTHING_MOCK_DB: /data/catalog.json
+    volumes:
+      - web-data:/data
+
 volumes:
   clothingstore-pg:
+  web-data:
