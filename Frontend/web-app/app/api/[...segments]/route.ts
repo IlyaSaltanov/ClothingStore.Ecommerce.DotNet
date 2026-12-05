@@ -13,10 +13,18 @@ async function readJson(request: Request) {
   }
 }
 
+function requestOrigin(request: Request) {
+  const url = new URL(request.url);
+  const host = request.headers.get("x-forwarded-host")?.split(",")[0].trim() || request.headers.get("host")?.trim();
+  const proto = request.headers.get("x-forwarded-proto")?.split(",")[0].trim() || url.protocol.replace(/:$/, "");
+  return host ? `${proto}://${host}` : url.origin;
+}
+
 async function handle(request: Request, { params }: Context) {
   try {
     const { segments } = await params;
-    const { searchParams: query, origin } = new URL(request.url);
+    const { searchParams: query } = new URL(request.url);
+    const origin = requestOrigin(request);
     const token = request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
     const route = segments.join("/");
     const method = request.method;

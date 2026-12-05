@@ -1,0 +1,17 @@
+node_modules
+*/node_modules
+.next
+*/.next
+out
+*/out
+.npm-cache
+.mock-data
+*/.mock-data
+.env
+.env.*
+*.tsbuildinfo
+*/*.tsbuildinfo
+debug.log
+*/debug.log
+Dockerfile*
+.dockerignore

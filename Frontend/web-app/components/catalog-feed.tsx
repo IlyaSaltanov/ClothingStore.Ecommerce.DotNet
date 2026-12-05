@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { withBasePath } from "../lib/assets";
 import type { CatalogCard } from "../lib/mock-store";
 import { ProductGrid } from "./shop";
 
@@ -39,7 +40,7 @@ export function CatalogFeed({ initialItems, initialPage, total, apiQuery }: Cata
     controllerRef.current = controller;
 
     try {
-      const response = await fetch(`/api/catalog-items?${params.toString()}`, {
+      const response = await fetch(`${withBasePath("/api/catalog-items")}?${params.toString()}`, {
         signal: controller.signal,
         cache: "no-cache",
       });

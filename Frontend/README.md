@@ -2,9 +2,18 @@
 
 - `landing/` — лендинг ClothingStore.
 - `web-app/` — витрина и панель администратора на Next.js, React и TypeScript.
-- `../swagger.json` — контракт API.
 
-## Локальный запуск
+## Запуск в Docker
+
+Из корня репозитория запустите весь стек (Nginx gateway, `landing`, `web-app`, .NET `api` и PostgreSQL):
+
+```sh
+docker compose up --build
+```
+
+После запуска лендинг доступен на `http://localhost`, а витрина и админка — на `http://localhost/shop` и `http://localhost/shop/admin`.
+
+## Локальный запуск (без Docker)
 
 Установите зависимости из папки `Frontend`.
 

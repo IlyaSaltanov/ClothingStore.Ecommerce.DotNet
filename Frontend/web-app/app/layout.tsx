@@ -10,7 +10,11 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  const landingUrl = process.env.NEXT_PUBLIC_LANDING_URL?.trim() || "http://localhost:3002";
+  const basePath = process.env.NEXT_PUBLIC_BASE_PATH?.trim().replace(/\/+$/, "") || "";
+  const landingUrl =
+    process.env.LANDING_URL?.trim() ||
+    process.env.NEXT_PUBLIC_LANDING_URL?.trim() ||
+    (basePath ? "/" : "http://localhost:3002");
   return (
     <html lang="ru">
       <body>
