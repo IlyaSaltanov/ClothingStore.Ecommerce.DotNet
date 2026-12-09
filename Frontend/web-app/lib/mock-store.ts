@@ -10,7 +10,7 @@ import type {
   Product, ProductCard, ProductImage, ProductSize, Season, Style,
 } from "./contract";
 import { imageSource } from "./assets";
-import { createBackendProduct, fetchBackendProducts, mergeProductsWithBackend } from "./backend-client";
+import { createBackendCategory, createBackendStyle, fetchBackendProducts, mergeProductsWithBackend, upsertBackendProduct } from "./backend-client";
 import { discountPercent, seedCategories, seedPopularity, seedProducts, seedStyles } from "./seed";
 
 type Store = { styles: Style[]; categories: Category[]; products: Product[] };
@@ -104,7 +104,7 @@ async function loadSnapshot(): Promise<StoreSnapshot> {
 
   const backendProducts = await fetchBackendProducts();
   const backendKey = backendProducts
-    ? backendProducts.map((item) => `${item.id}:${item.name}:${item.price}:${item.category}:${item.inventory}`).join("|")
+    ? backendProducts.map((item) => `${item.id}:${item.price}:${item.oldPrice ?? ""}:${(item.sizes ?? []).map((size) => `${size.size}=${size.inventory}`).join(",")}`).join("|")
     : "offline";
   const key = `${fileKey}::${backendKey}`;
 
@@ -464,26 +464,36 @@ function readTaxonomy(value: unknown) {
   return { name, slug };
 }
 
-export function createStyle(token: string | undefined, value: unknown) {
+export async function createStyle(token: string | undefined, value: unknown) {
   requireAdmin(token);
   const input = readTaxonomy(value);
+  if ((await getSnapshot()).store.styles.some(({ slug }) => slug === input.slug)) {
+    fail(409, "Стиль с таким адресом уже существует.", "slug");
+  }
+  const remote = await createBackendStyle(input);
+  if (remote.status === "rejected") fail(409, remote.message, "slug");
   return changeStore((store) => {
     if (store.styles.some(({ slug }) => slug === input.slug)) fail(409, "Стиль с таким адресом уже существует.", "slug");
-    const style = { id: randomUUID(), ...input };
+    const style = { id: remote.status === "ok" ? remote.body.id : randomUUID(), ...input };
     store.styles.push(style);
     return style;
   });
 }
 
-export function createCategory(token: string | undefined, value: unknown) {
+export async function createCategory(token: string | undefined, value: unknown) {
   requireAdmin(token);
   const input = readTaxonomy(value);
   const body = object(value);
   const parentId = body.parentId == null ? null : uuid(body.parentId, "parentId");
+  const snapshot = await getSnapshot();
+  if (parentId && !snapshot.store.categories.some(({ id }) => id === parentId)) fail(404, "Родительская категория не найдена.", "parentId");
+  if (snapshot.store.categories.some(({ slug }) => slug === input.slug)) fail(409, "Категория с таким адресом уже существует.", "slug");
+  const remote = await createBackendCategory({ ...input, parentId });
+  if (remote.status === "rejected") fail(remote.message.includes("уже существует") ? 409 : 400, remote.message, "slug");
   return changeStore((store) => {
     if (parentId && !store.categories.some(({ id }) => id === parentId)) fail(404, "Родительская категория не найдена.", "parentId");
     if (store.categories.some(({ slug }) => slug === input.slug)) fail(409, "Категория с таким адресом уже существует.", "slug");
-    const category = { id: randomUUID(), ...input, parentId };
+    const category = { id: remote.status === "ok" ? remote.body.id : randomUUID(), ...input, parentId };
     store.categories.push(category);
     return category;
   });
@@ -546,10 +556,11 @@ export async function saveProduct(token: string | undefined, value: unknown, id?
   const normalizedId = id?.toLowerCase();
   if (normalizedId !== undefined && !currentSnapshot.productsById.has(normalizedId)) fail(404, "Товар не найден.");
 
-  const totalInventory = sizes.reduce((sum, { inventory }) => sum + inventory, 0);
-  const createdOnBackend = normalizedId === undefined
-    ? await createBackendProduct({ name, price, category: initialCategory.slug, inventory: totalInventory })
-    : null;
+  const remote = await upsertBackendProduct({
+    name, shortDescription, description, price, oldPrice, isNew, gender, season, color, categoryId, styleIds, images, sizes, characteristics,
+  }, normalizedId);
+  if (remote.status === "rejected") fail(400, remote.message);
+  const persistedId = remote.status === "ok" ? remote.body.id.toLowerCase() : undefined;
 
   return changeStore((store) => {
     const index = normalizedId === undefined ? -1 : store.products.findIndex((product) => product.id.toLowerCase() === normalizedId);
@@ -561,7 +572,7 @@ export async function saveProduct(token: string | undefined, value: unknown, id?
       return style;
     });
     const product: Product = {
-      id: index < 0 ? (normalizedId ?? createdOnBackend?.id.toLowerCase() ?? randomUUID()) : store.products[index].id,
+      id: index < 0 ? (persistedId ?? normalizedId ?? randomUUID()) : (persistedId ?? store.products[index].id),
       name, shortDescription, description, price, oldPrice, discountPercent: discount,
       isNew, gender, season, color, category, styles, images, sizes, characteristics,
     };
