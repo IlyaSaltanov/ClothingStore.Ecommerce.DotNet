@@ -14,6 +14,8 @@ public static class InfrastructureServices
         services.AddScoped<ICategoryRepository, CategoryRepository>();
         services.AddScoped<IStyleRepository, StyleRepository>();
         services.AddScoped<ICustomerRepository, CustomerRepository>();
+        services.AddScoped<Application.Identity.ISessionStore, SessionStore>();
+        services.AddSingleton<Application.Identity.IRefreshTokenCodec, RefreshTokenCodec>();
         services.AddScoped<ICartRepository, CartRepository>();
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IPaymentRepository, PaymentRepository>();

@@ -15,6 +15,7 @@ public static class ApplicationServices
         services.AddScoped<CartService>();
         services.AddScoped<CheckoutService>();
         services.AddScoped<CustomerService>();
+        services.AddScoped<AuthService>();
         services.AddScoped<ReviewService>();
         return services;
     }

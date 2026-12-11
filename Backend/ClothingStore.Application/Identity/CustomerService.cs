@@ -11,9 +11,9 @@ public interface IPasswordHasher
     bool Verify(string password, string passwordHash);
 }
 
-public sealed record RegisterCustomerCommand(string Name, string Email, string Password, string? Address);
+public sealed record RegisterCustomerCommand(string? Name, string Email, string Password, string? Address);
 public sealed record LoginCustomerCommand(string Email, string Password);
-public sealed record CustomerDetails(Guid Id, string Name, string Email, string? Address, DateTimeOffset CreatedAt);
+public sealed record CustomerDetails(Guid Id, string? Name, string Email, string? Address, DateTimeOffset CreatedAt);
 
 public sealed class CustomerService(ICustomerRepository customers, IPasswordHasher passwords, IUnitOfWork unitOfWork)
 {
