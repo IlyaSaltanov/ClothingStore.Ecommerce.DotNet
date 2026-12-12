@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using ClothingStore.Api;
+using ClothingStore.Api.Auth;
 using ClothingStore.Application;
 using ClothingStore.Infrastructure;
 using ClothingStore.Infrastructure.Persistence;
@@ -13,13 +14,16 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(connectionString);
+builder.AddCustomerAuth();
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
 });
 builder.Services.AddCors(options =>
 {
-    options.AddDefaultPolicy(policy => policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod());
+    options.AddDefaultPolicy(policy => policy
+        .WithOrigins(builder.Configuration.GetSection("Auth:AllowedOrigins").Get<string[]>() ?? [])
+        .AllowAnyHeader().AllowAnyMethod().AllowCredentials());
 });
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
@@ -32,8 +36,9 @@ builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
-using (var scope = app.Services.CreateScope())
+if (builder.Configuration.GetValue("Database:ApplyMigrationsOnStartup", true))
 {
+    using var scope = app.Services.CreateScope();
     var database = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     database.Database.Migrate();
     await CatalogTaxonomySeed.ApplyAsync(database);
@@ -42,6 +47,8 @@ using (var scope = app.Services.CreateScope())
 app.UseForwardedHeaders();
 app.UseApiErrors();
 app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseSwagger();
 app.UseSwaggerUI();
 
@@ -54,4 +61,7 @@ app.MapGet("/health", async (ApplicationDbContext database, CancellationToken ca
 });
 
 app.MapStoreEndpoints();
+app.MapCustomerAuth();
 app.Run();
+
+public partial class Program { }

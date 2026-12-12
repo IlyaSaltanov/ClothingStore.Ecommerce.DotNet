@@ -14,6 +14,7 @@ public static class ApiErrors
             var error = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
             var (status, message) = error switch
             {
+                BadHttpRequestException exception => (exception.StatusCode, "Некорректный запрос."),
                 Domain.Common.DomainException exception => (StatusCodes.Status400BadRequest, exception.Message),
                 NotFoundException exception => (StatusCodes.Status404NotFound, exception.Message),
                 ConflictException exception => (StatusCodes.Status409Conflict, exception.Message),

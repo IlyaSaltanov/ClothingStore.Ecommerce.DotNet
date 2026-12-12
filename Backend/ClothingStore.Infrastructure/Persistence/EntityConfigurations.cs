@@ -125,7 +125,7 @@ public sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.ToTable("customers");
         builder.HasKey(customer => customer.Id);
         builder.Property(customer => customer.Id).HasConversion(Conversions.CustomerId).ValueGeneratedNever();
-        builder.Property(customer => customer.Name).HasMaxLength(200);
+        builder.Property(customer => customer.Name).HasMaxLength(200).IsRequired(false);
         builder.Property(customer => customer.Email).HasConversion(Conversions.Email).HasMaxLength(200);
         builder.Property(customer => customer.PasswordHash).HasMaxLength(500);
         builder.Property(customer => customer.Address).HasConversion(Conversions.NullableAddress).HasMaxLength(500);

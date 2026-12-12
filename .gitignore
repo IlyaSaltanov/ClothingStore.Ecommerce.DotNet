@@ -37,3 +37,14 @@ $RECYCLE.BIN/
 *.lnk
 *~
 *.swp
+
+**/bin/
+**/obj/
+TestResults/
+**/TestResults/
+pgdata/
+*.trx
+cookies*.txt
+login*.json
+refresh*.json
+auth-token*.txt

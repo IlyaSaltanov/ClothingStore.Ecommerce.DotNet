@@ -14,7 +14,7 @@ public sealed class Customer : AggregateRoot<CustomerId>
         PasswordHash = "";
     }
 
-    public string Name { get; private set; }
+    public string? Name { get; private set; }
     public EmailAddress Email { get; private set; }
     public string PasswordHash { get; private set; }
     public PostalAddress? Address { get; private set; }
@@ -24,9 +24,11 @@ public sealed class Customer : AggregateRoot<CustomerId>
     {
         if (string.IsNullOrWhiteSpace(password) || password.Trim().Length < MinimumPasswordLength)
             throw new DomainException("Пароль должен быть не короче 8 символов.");
+        if (password.Length > 128)
+            throw new DomainException("Пароль должен быть не длиннее 128 символов.");
     }
 
-    public static Customer Register(string name, EmailAddress email, string passwordHash, PostalAddress? address)
+    public static Customer Register(string? name, EmailAddress email, string passwordHash, PostalAddress? address)
     {
         if (string.IsNullOrWhiteSpace(passwordHash))
             throw new DomainException("Пароль не задан.");
@@ -34,7 +36,7 @@ public sealed class Customer : AggregateRoot<CustomerId>
         return new Customer
         {
             Id = CustomerId.New(),
-            Name = TextRule.Required(name, "Укажите имя.", 200),
+            Name = string.IsNullOrWhiteSpace(name) ? null : TextRule.Required(name, "Укажите имя.", 200),
             Email = email,
             PasswordHash = passwordHash,
             Address = address,
