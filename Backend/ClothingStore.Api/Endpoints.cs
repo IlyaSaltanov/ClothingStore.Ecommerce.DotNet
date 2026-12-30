@@ -1,3 +1,5 @@
+using ClothingStore.Domain;
+using ClothingStore.Domain.Common;
 using ClothingStore.Application.Catalog;
 using ClothingStore.Application.Identity;
 using ClothingStore.Application.Reviews;
@@ -54,34 +56,37 @@ public static class Endpoints
         app.MapGet("/api/customers/{id:guid}", async (Guid id, CustomerService customers, CancellationToken cancellationToken) =>
             Results.Ok(await customers.GetAsync(id, cancellationToken)));
 
-        app.MapGet("/api/carts/{customerId:guid}", async (Guid customerId, CartService carts, CancellationToken cancellationToken) =>
+        var shopping = app.MapGroup("/api").RequireAuthorization()
+            .AddEndpointFilter(VerifyCustomer);
+
+        shopping.MapGet("/carts/{customerId:guid}", async (Guid customerId, CartService carts, CancellationToken cancellationToken) =>
             Results.Ok(await carts.GetAsync(customerId, cancellationToken)));
 
-        app.MapPost("/api/carts/{customerId:guid}/items", async (Guid customerId, AddCartItemCommand command, CartService carts, CancellationToken cancellationToken) =>
+        shopping.MapPost("/carts/{customerId:guid}/items", async (Guid customerId, AddCartItemCommand command, CartService carts, CancellationToken cancellationToken) =>
             Results.Ok(await carts.AddItemAsync(customerId, command, cancellationToken)));
 
-        app.MapPatch("/api/carts/{customerId:guid}/items", async (Guid customerId, ChangeCartItemCommand command, CartService carts, CancellationToken cancellationToken) =>
+        shopping.MapPatch("/carts/{customerId:guid}/items", async (Guid customerId, ChangeCartItemCommand command, CartService carts, CancellationToken cancellationToken) =>
             Results.Ok(await carts.ChangeQuantityAsync(customerId, command, cancellationToken)));
 
-        app.MapDelete("/api/carts/{customerId:guid}/items", async (Guid customerId, Guid productId, string size, CartService carts, CancellationToken cancellationToken) =>
+        shopping.MapDelete("/carts/{customerId:guid}/items", async (Guid customerId, Guid productId, string size, CartService carts, CancellationToken cancellationToken) =>
             Results.Ok(await carts.RemoveItemAsync(customerId, productId, size, cancellationToken)));
 
-        app.MapPost("/api/checkouts", async (CheckoutCommand command, CheckoutService checkout, CancellationToken cancellationToken) =>
+        shopping.MapPost("/checkouts", async (CheckoutCommand command, CheckoutService checkout, CancellationToken cancellationToken) =>
         {
             var result = await checkout.CheckoutAsync(command, cancellationToken);
-            return Results.Created($"/api/orders/{result.Order.Id}", result);
+            return Results.Created($"/orders/{result.Order.Id}", result);
         });
 
-        app.MapPost("/api/payments/{id:guid}/complete", async (Guid id, CompletePaymentCommand command, CheckoutService checkout, CancellationToken cancellationToken) =>
+        shopping.MapPost("/payments/{id:guid}/complete", async (Guid id, CompletePaymentCommand command, CheckoutService checkout, CancellationToken cancellationToken) =>
             Results.Ok(await checkout.PayAsync(id, command, cancellationToken)));
 
-        app.MapPost("/api/orders/{id:guid}/cancel", async (Guid id, CheckoutService checkout, CancellationToken cancellationToken) =>
+        shopping.MapPost("/orders/{id:guid}/cancel", async (Guid id, CheckoutService checkout, CancellationToken cancellationToken) =>
             Results.Ok(await checkout.CancelAsync(id, cancellationToken)));
 
-        app.MapGet("/api/orders/{id:guid}", async (Guid id, CheckoutService checkout, CancellationToken cancellationToken) =>
+        shopping.MapGet("/orders/{id:guid}", async (Guid id, CheckoutService checkout, CancellationToken cancellationToken) =>
             Results.Ok(await checkout.GetAsync(id, cancellationToken)));
 
-        app.MapGet("/api/customers/{customerId:guid}/orders", async (Guid customerId, CheckoutService checkout, CancellationToken cancellationToken) =>
+        shopping.MapGet("/customers/{customerId:guid}/orders", async (Guid customerId, CheckoutService checkout, CancellationToken cancellationToken) =>
             Results.Ok(await checkout.ListByCustomerAsync(customerId, cancellationToken)));
 
         app.MapPost("/api/reviews", async (WriteReviewCommand command, ReviewService reviews, CancellationToken cancellationToken) =>
@@ -92,5 +97,34 @@ public static class Endpoints
 
         app.MapGet("/api/products/{productId:guid}/reviews", async (Guid productId, ReviewService reviews, CancellationToken cancellationToken) =>
             Results.Ok(await reviews.ListByProductAsync(productId, cancellationToken)));
+    }
+
+    private static async ValueTask<object?> VerifyCustomer(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        var http = context.HttpContext;
+        if (!Guid.TryParse(http.User.FindFirst("sub")?.Value, out var userId) || userId == Guid.Empty)
+            return Results.Unauthorized();
+
+        var customerId = context.Arguments.OfType<CheckoutCommand>().SingleOrDefault()?.CustomerId
+            ?? context.GetArgument<Guid>(0);
+        if (http.Request.RouteValues.ContainsKey("id"))
+        {
+            var ct = http.RequestAborted;
+            var id = customerId;
+            var orderId = OrderId.From(id);
+            if (context.Arguments.Any(arg => arg is CompletePaymentCommand))
+            {
+                var payments = http.RequestServices.GetRequiredService<IPaymentRepository>();
+                var payment = await payments.FindAsync(PaymentId.From(id), ct);
+                if (payment is null) return Results.NotFound();
+                orderId = payment.OrderId;
+            }
+            var orders = http.RequestServices.GetRequiredService<IOrderRepository>();
+            var order = await orders.FindAsync(orderId, ct);
+            if (order is null) return Results.NotFound();
+            customerId = order.CustomerId.Value;
+        }
+        if (customerId != userId) return Results.Forbid();
+        return await next(context);
     }
 }

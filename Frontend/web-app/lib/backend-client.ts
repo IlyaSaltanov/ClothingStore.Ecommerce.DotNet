@@ -31,9 +31,8 @@ type BackendWrite<T> =
 const REQUEST_TIMEOUT_MS = 1500;
 const WRITE_TIMEOUT_MS = 5000;
 
-function backendBaseUrl() {
-  const value = process.env.BACKEND_API_URL?.trim();
-  return value ? value.replace(/\/+$/, "") : null;
+export function backendBaseUrl() {
+  return process.env.BACKEND_API_URL?.trim().replace(/\/+$/, "") || "http://localhost:5216";
 }
 
 async function readMessage(response: Response) {
@@ -43,7 +42,6 @@ async function readMessage(response: Response) {
 
 async function send<T>(path: string, method: string, body?: unknown): Promise<BackendWrite<T>> {
   const baseUrl = backendBaseUrl();
-  if (!baseUrl) return { status: "offline" };
 
   try {
     const response = await fetch(`${baseUrl}${path}`, {
@@ -77,11 +75,7 @@ export function createBackendCategory(input: { name: string; slug: string; paren
 export async function upsertBackendProduct(input: UpsertBackendProduct, id?: string): Promise<BackendWrite<BackendProductDto>> {
   if (!id) return send<BackendProductDto>("/api/products", "POST", input);
 
-  const updated = await send<BackendProductDto>(`/api/products/${id}`, "PUT", input);
-  if (updated.status === "rejected" && updated.message === "Товар не найден.") {
-    return send<BackendProductDto>("/api/products", "POST", input);
-  }
-  return updated;
+  return send<BackendProductDto>(`/api/products/${id}`, "PUT", input);
 }
 
 function resolveCategory(categoryId: string, categories: Category[]): Category {
@@ -126,7 +120,7 @@ export function mergeProductsWithBackend<T extends { styles: Style[]; categories
   store: T,
   backendProducts: BackendProductDto[] | null,
 ): T {
-  if (!backendProducts?.length) return store;
+  if (!backendProducts) return store;
 
   const sortedBackend = [...backendProducts].sort((first, second) => {
     const timeA = first.createdAt ? Date.parse(first.createdAt) : 0;
@@ -134,12 +128,6 @@ export function mergeProductsWithBackend<T extends { styles: Style[]; categories
     return timeB - timeA;
   });
 
-  const backendIds = new Set<string>();
-  const syncedFromBackend = sortedBackend.map((item) => {
-    const id = item.id.toLowerCase();
-    backendIds.add(id);
-    return mapBackendProduct(item, store.categories, store.styles);
-  });
-  const mockOnly = store.products.filter((product) => !backendIds.has(product.id.toLowerCase()));
-  return { ...store, products: [...syncedFromBackend, ...mockOnly] };
+  const products = sortedBackend.map(item => mapBackendProduct(item, store.categories, store.styles));
+  return { ...store, products };
 }

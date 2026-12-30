@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { useCustomerSession } from "./customer-session";
+import { shopping } from "../lib/shopping";
 import Image from "next/image";
 import { useState } from "react";
 import { imageSource } from "../lib/assets";
@@ -40,18 +43,38 @@ export function ProductGallery({ images, name }: { images: ProductImage[]; name:
   );
 }
 
-export function SizePicker({ sizes }: { sizes: ProductSize[] }) {
+export function SizePicker({ sizes, productId, available }: { available: boolean; productId: string; sizes: ProductSize[] }) {
+  const { session, loading } = useCustomerSession();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
+  async function add() {
+    if (!session || !selected || busy || !inStock) return;
+    setBusy(true);
+    try {
+      await shopping(session.customer.id, "add", { productId, size: selected, quantity: 1 });
+      setMessage("Добавлено в корзину");
+    } catch (error) {
+      setMessage((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const inStock = sizes.some(({ inventory }) => inventory > 0);
   return (
     <div className="size-picker">
       <h2>Размеры</h2>
       <div className="size-list" role="group" aria-label="Размеры товара">
         {sizes.map(({ size, inventory }, index) => (
-          <button className="chip" type="button" key={`${size}-${index}`} disabled={!inventory} aria-pressed={selected === size} onClick={() => setSelected(size)} title={!inventory ? "Нет в наличии" : undefined}>{size}</button>
+          <button className="chip" type="button" key={`${size}-${index}`} disabled={!inventory} aria-pressed={selected === size} onClick={() => { setSelected(size); setMessage(""); }} title={!inventory ? "Нет в наличии" : undefined}>{size}</button>
         ))}
       </div>
-      <p role="status">{selected ? `Размер ${selected} в наличии` : inStock ? "Выберите размер, чтобы проверить наличие" : "Нет в наличии"}</p>
+      {!available ? <p>Демонстрационный каталог. Покупки доступны при подключении магазина.</p> : session ? <button className="button button-blue" disabled={!selected || busy} onClick={add}>
+        {busy ? "Добавляем…" : "В корзину"}
+      </button> : !loading && <Link className="button button-blue" href="/account">Войти для покупки</Link>}
+      {message === "Добавлено в корзину" && <Link className="button button-outline" href="/cart">К корзине</Link>}
+      <p role="status">{message || (selected ? `Размер ${selected} в наличии` : inStock ? "Выберите размер, чтобы проверить наличие" : "Нет в наличии")}</p>
     </div>
   );
 }
