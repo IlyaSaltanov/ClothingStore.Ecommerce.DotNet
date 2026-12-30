@@ -4,7 +4,7 @@ import { ProductGallery, SizePicker } from "../../../components/product-interact
 import { Breadcrumbs, catalogCrumb, Price } from "../../../components/shop";
 import { catalogHref, categoryPath } from "../../../lib/catalog-navigation";
 import { genderLabels, seasonLabels } from "../../../lib/contract";
-import { getProduct, listCategories, listImages, MockError } from "../../../lib/mock-store";
+import { canOrderProducts, getProduct, listCategories, listImages, MockError } from "../../../lib/mock-store";
 
 type Props = { params: Promise<{ id: string }> };
 export const dynamic = "force-dynamic";
@@ -36,7 +36,7 @@ export default async function ProductPage({ params }: Props) {
           <h1 className="display-heading">{product.name}</h1>
           <p className="product-lead">{product.shortDescription}</p>
           <Price {...product} />
-          <SizePicker sizes={product.sizes} />
+          <SizePicker available={await canOrderProducts()} key={product.id} productId={product.id} sizes={product.sizes} />
           <section className="product-facts" aria-labelledby="description-title">
             <h2 id="description-title">Описание</h2>
             <p>{product.description}</p>

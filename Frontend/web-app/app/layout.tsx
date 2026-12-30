@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 import { CatalogSearch, SearchForm } from "../components/catalog-search";
@@ -25,7 +26,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <div className="shell app-bar-inner">
               <Wordmark />
               <Suspense fallback={<SearchForm />}><CatalogSearch /></Suspense>
-              <AccountLink />
+              <nav className="shop-links" aria-label="Покупки">
+                <Link href="/outfit">Образ</Link>
+                <Link href="/cart">Корзина</Link>
+                <AccountLink />
+              </nav>
             </div>
           </header>
           <main id="main-content">{children}</main>

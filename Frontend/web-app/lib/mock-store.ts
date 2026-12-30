@@ -10,11 +10,12 @@ import type {
   Product, ProductCard, ProductImage, ProductSize, Season, Style,
 } from "./contract";
 import { imageSource } from "./assets";
-import { createBackendCategory, createBackendStyle, fetchBackendProducts, mergeProductsWithBackend, upsertBackendProduct } from "./backend-client";
+import { mapBackendProduct, createBackendCategory, createBackendStyle, fetchBackendProducts, mergeProductsWithBackend, upsertBackendProduct } from "./backend-client";
 import { discountPercent, seedCategories, seedPopularity, seedProducts, seedStyles } from "./seed";
 
 type Store = { styles: Style[]; categories: Category[]; products: Product[] };
 type StoreSnapshot = {
+  online: boolean;
   key: string;
   store: Store;
   lineageByCategoryId: Map<string, Category[]>;
@@ -42,7 +43,7 @@ function fail(status: number, message: string, field?: string): never {
   throw new MockError(status, { message, ...(field && { errors: { [field]: [message] } }) });
 }
 
-function buildSnapshot(key: string, store: Store): StoreSnapshot {
+function buildSnapshot(key: string, store: Store): Omit<StoreSnapshot, "online"> {
   const categoryById = new Map(store.categories.map((item) => [item.id, item]));
   const lineageByCategoryId = new Map<string, Category[]>();
   for (const category of store.categories) {
@@ -103,12 +104,13 @@ async function loadSnapshot(): Promise<StoreSnapshot> {
   }
 
   const backendProducts = await fetchBackendProducts();
-  const backendKey = backendProducts
-    ? backendProducts.map((item) => `${item.id}:${item.price}:${item.oldPrice ?? ""}:${(item.sizes ?? []).map((size) => `${size.size}=${size.inventory}`).join(",")}`).join("|")
-    : "offline";
+  if (!backendProducts && process.env.BACKEND_API_URL?.trim()) {
+    fail(503, "Каталог временно недоступен. Повторите запрос.");
+  }
+  const backendKey = JSON.stringify(backendProducts);
   const key = `${fileKey}::${backendKey}`;
 
-  if (mockRuntime.snapshot?.key === key) {
+  if (mockRuntime.snapshot?.key === key && mockRuntime.snapshot.online === (backendProducts !== null)) {
     return mockRuntime.snapshot;
   }
 
@@ -116,7 +118,7 @@ async function loadSnapshot(): Promise<StoreSnapshot> {
     ? JSON.parse(await readFile(/* turbopackIgnore: true */ storePath, "utf8")) as Store
     : { styles: [...seedStyles], categories: [...seedCategories], products: [...seedProducts] };
   const store = mergeProductsWithBackend(baseStore, backendProducts);
-  const snapshot = buildSnapshot(key, store);
+  const snapshot = { ...buildSnapshot(key, store), online: backendProducts !== null };
   mockRuntime.snapshot = snapshot;
   return snapshot;
 }
@@ -397,6 +399,17 @@ export async function getCatalogView(query: URLSearchParams, category?: string, 
   return { facets, page, error };
 }
 
+export async function outfitProducts() {
+  return (await getSnapshot()).store.products.filter(product =>
+    product.sizes.some(size => size.inventory > 0)
+  ).map(product => ({ ...catalogCard(product), category: product.category.slug,
+    gender: product.gender, styles: product.styles.map(style => style.id) }));
+}
+
+export async function canOrderProducts() {
+  return (await getSnapshot()).online;
+}
+
 export async function getProduct(id: string, origin?: string) {
   const product = (await getSnapshot()).productsById.get(id.toLowerCase());
   if (!product) fail(404, "Товар не найден.");
@@ -471,6 +484,7 @@ export async function createStyle(token: string | undefined, value: unknown) {
     fail(409, "Стиль с таким адресом уже существует.", "slug");
   }
   const remote = await createBackendStyle(input);
+  if (remote.status === "offline" && process.env.BACKEND_API_URL?.trim()) fail(503, "Сервер недоступен. Стиль не сохранён.");
   if (remote.status === "rejected") fail(409, remote.message, "slug");
   return changeStore((store) => {
     if (store.styles.some(({ slug }) => slug === input.slug)) fail(409, "Стиль с таким адресом уже существует.", "slug");
@@ -489,6 +503,7 @@ export async function createCategory(token: string | undefined, value: unknown) 
   if (parentId && !snapshot.store.categories.some(({ id }) => id === parentId)) fail(404, "Родительская категория не найдена.", "parentId");
   if (snapshot.store.categories.some(({ slug }) => slug === input.slug)) fail(409, "Категория с таким адресом уже существует.", "slug");
   const remote = await createBackendCategory({ ...input, parentId });
+  if (remote.status === "offline" && process.env.BACKEND_API_URL?.trim()) fail(503, "Сервер недоступен. Категория не сохранена.");
   if (remote.status === "rejected") fail(remote.message.includes("уже существует") ? 409 : 400, remote.message, "slug");
   return changeStore((store) => {
     if (parentId && !store.categories.some(({ id }) => id === parentId)) fail(404, "Родительская категория не найдена.", "parentId");
@@ -501,7 +516,12 @@ export async function createCategory(token: string | undefined, value: unknown) 
 
 export async function listAdminProducts(token: string | undefined, query: URLSearchParams, origin?: string) {
   requireAdmin(token);
-  const page = paginate((await getSnapshot()).store.products, integerParam(query, "page", 1), integerParam(query, "pageSize", 24, 100));
+  const search = query.get("name")?.trim().toLowerCase();
+  const products = (await getSnapshot()).store.products.filter(product =>
+    (!search || product.name.toLowerCase().includes(search)) &&
+    (query.get("stock") !== "empty" || product.sizes.every(size => !size.inventory))
+  );
+  const page = paginate(products, integerParam(query, "page", 1), integerParam(query, "pageSize", 24, 100));
   return { ...page, items: page.items.map((product) => withImageOrigin(product, origin)) };
 }
 
@@ -560,7 +580,10 @@ export async function saveProduct(token: string | undefined, value: unknown, id?
     name, shortDescription, description, price, oldPrice, isNew, gender, season, color, categoryId, styleIds, images, sizes, characteristics,
   }, normalizedId);
   if (remote.status === "rejected") fail(400, remote.message);
-  const persistedId = remote.status === "ok" ? remote.body.id.toLowerCase() : undefined;
+  if (remote.status === "ok") {
+    return withImageOrigin(mapBackendProduct(remote.body, currentSnapshot.store.categories, currentSnapshot.store.styles), origin);
+  }
+  if (process.env.BACKEND_API_URL?.trim()) fail(503, "Сервер недоступен. Изменения не сохранены.");
 
   return changeStore((store) => {
     const index = normalizedId === undefined ? -1 : store.products.findIndex((product) => product.id.toLowerCase() === normalizedId);
@@ -572,7 +595,7 @@ export async function saveProduct(token: string | undefined, value: unknown, id?
       return style;
     });
     const product: Product = {
-      id: index < 0 ? (persistedId ?? normalizedId ?? randomUUID()) : (persistedId ?? store.products[index].id),
+      id: normalizedId ?? randomUUID(),
       name, shortDescription, description, price, oldPrice, discountPercent: discount,
       isNew, gender, season, color, category, styles, images, sizes, characteristics,
     };

@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { catalogCrumb, PageHeading, Pagination, Price, ProductPhoto } from "../../../components/shop";
 import { requireAdminSession } from "../../../lib/admin-session";
@@ -20,6 +21,12 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
         <p>Всего товаров: {result.total}</p>
         <Link href="/admin/products/new" className="button button-blue">Опубликовать товар</Link>
       </div>
+      <Form className="form-actions admin-search" action="/admin">
+        <input type="search" name="name" aria-label="Название товара" placeholder="Поиск по названию" defaultValue={query.get("name") ?? ""} />
+        <label><input type="checkbox" name="stock" value="empty" defaultChecked={query.get("stock") === "empty"} /> Нет в наличии</label>
+        <button className="button button-outline">Найти</button>
+        <Link href="/admin">Сбросить</Link>
+      </Form>
       {search.created === "1" && <p className="form-message form-success" role="status">Товар опубликован.</p>}
       {search.updated === "1" && <p className="form-message form-success" role="status">Изменения сохранены.</p>}
       {result.items.length > 0 ? (
@@ -36,7 +43,8 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
         </ul>
       ) : <p className="empty-state">На этой странице нет товаров.</p>}
       <Pagination {...result} href={(page) => {
-        const next = new URLSearchParams({ page: String(page), pageSize: String(result.pageSize) });
+        const next = new URLSearchParams(query);
+        next.set("page", String(page));
         return withQuery("/admin", next);
       }} />
     </div>

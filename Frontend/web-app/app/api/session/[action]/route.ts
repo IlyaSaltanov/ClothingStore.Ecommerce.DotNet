@@ -1,3 +1,4 @@
+import { backendBaseUrl } from "../../../../lib/backend-client";
 import { type NextRequest } from "next/server";
 import { customerAuthPath, type Customer, type CustomerAuthAction, type CustomerSession } from "../../../../lib/customer-auth";
 
@@ -9,7 +10,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const headers = new Headers({ "Cache-Control": "no-store" });
   if (!actions.has(action)) return Response.json({ message: "Страница не найдена." }, { status: 404, headers });
 
-  const baseUrl = process.env.BACKEND_API_URL?.trim().replace(/\/+$/, "") || "http://localhost:5216";
+  const cookieOptions = `Path=${customerAuthPath}; HttpOnly; SameSite=Lax${request.nextUrl.protocol === "https:" || request.headers.get("x-forwarded-proto") === "https" ? "; Secure" : ""}`;
+  if (action === "logout") headers.append("Set-Cookie", `shopAccess=; Max-Age=0; ${cookieOptions}`);
+  const baseUrl = backendBaseUrl();
   const upstreamHeaders = new Headers();
   const origin = request.headers.get("origin");
   if (origin) upstreamHeaders.set("Origin", origin);
@@ -45,6 +48,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       });
       if (me.ok) {
         const customer = await me.json() as Customer;
+        headers.append("Set-Cookie", `shopAccess=${accessToken}; Max-Age=${expiresIn}; ${cookieOptions}`);
         return Response.json({ customer, expiresIn } satisfies CustomerSession, { headers });
       }
       return Response.json({ message: "Не удалось получить профиль." }, { status: me.status, headers });
