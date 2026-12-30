@@ -39,6 +39,7 @@ button:disabled { cursor: default; }
 
 .app-bar { position: sticky; z-index: 5; inset-block-start: 0; border-bottom: 1px solid var(--line); background: var(--paper); }
 .app-bar-inner { display: grid; grid-template-columns: minmax(0, 1fr) min(43vw, 30rem) minmax(0, 1fr); align-items: center; column-gap: clamp(.5rem, 1.1vw, 1.25rem); min-height: var(--header-height); }
+.app-account { justify-self: end; white-space: nowrap; }
 .wordmark { justify-self: start; color: var(--ink); font-size: clamp(1.25rem, 2.15vw, 2.15rem); font-weight: 700; letter-spacing: -.065em; text-decoration: none; }
 .wordmark span { color: var(--wordmark-accent, var(--blue)); font-family: Georgia, "DejaVu Serif", serif; font-size: 1.08em; }
 .catalog-search { display: flex; align-items: center; min-width: 0; min-height: 2.75rem; padding: .2rem; border: 1px solid var(--line); border-radius: 2rem; background: white; }
@@ -267,11 +268,15 @@ textarea { resize: vertical; }
 .admin-product-name a { font-weight: 700; }
 .admin-product-name a:hover { color: var(--blue); }
 .admin-inventory, .admin-product-name span { color: var(--muted); font-size: .9rem; }
-.admin-form { display: grid; gap: .9rem; }
-.admin-form label { display: grid; gap: .28rem; font-weight: 700; }
-.admin-form input, .admin-form textarea, .admin-form select { font-weight: 400; }
-.admin-form p, .admin-form small { color: var(--muted); }
-.admin-form small { font-weight: 400; }
+:is(.admin-form, .account-form) { display: grid; gap: .9rem; }
+:is(.admin-form, .account-form) label { display: grid; gap: .28rem; font-weight: 700; }
+:is(.admin-form, .account-form) :is(input, textarea, select, small) { font-weight: 400; }
+:is(.admin-form, .account-form) :is(p, small) { color: var(--muted); }
+.account-switch { padding: .3rem 0; border: 0; background: transparent; color: var(--blue); font-weight: 700; text-decoration: underline; }
+.account-switch:disabled { opacity: .65; }
+.account-details { display: grid; gap: .8rem; margin: 0; overflow-wrap: anywhere; }
+.account-details dt { color: var(--muted); font-size: .9rem; }
+.account-details dd { margin: .15rem 0 0; font-weight: 700; }
 .login-panel { max-width: 29rem; padding: clamp(1.2rem, 3.4vw, 2.5rem); background: var(--periwinkle); }
 .login-panel > p { margin-top: 1.25rem; color: var(--muted); font-size: .93rem; }
 .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; }
@@ -315,9 +320,10 @@ textarea { resize: vertical; }
 
 @media (max-width: 760px) {
   :root { --gutter: 1.5rem; --header-height: 6.8rem; }
-  .app-bar-inner { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-content: center; gap: .45rem; padding-block: .65rem; }
+  .app-bar-inner { grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: .45rem; padding-block: .65rem; }
+  .app-account { grid-area: 1 / 2; }
   .app-bar .wordmark { padding-inline-start: .25rem; }
-  .catalog-search { justify-self: center; width: min(100%, 30rem); }
+  .catalog-search { grid-column: 1 / -1; justify-self: center; width: min(100%, 30rem); }
   .product-layout, .taxonomy-layout { grid-template-columns: 1fr; }
   .gallery-plate { max-height: 38rem; }
   .admin-product-list li { grid-template-columns: 3.75rem minmax(0, 1fr) minmax(0, auto); }

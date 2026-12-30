@@ -28,16 +28,12 @@
 
 ## 🐳 Запуск всего проекта в Docker
 
-Проект полностью контейнеризован и поднимается одной командой из корня репозитория:
+Скопируйте `.env.example` в `.env` и заполните `AUTH_SIGNING_KEY_BASE64` случайным ключом не короче 32 байт в Base64. Сгенерировать ключ можно командой `openssl rand -base64 32`. Если открываете магазин по другому адресу или порту, укажите его origin в `AUTH_ALLOWED_ORIGIN`, например `http://localhost:8080`.
+
+Запустите проект из корня репозитория.
 
 ```sh
 docker compose up --build
-```
-
-При необходимости переопределить порты или параметры БД скопируйте `.env.example` в `.env`:
-
-```sh
-cp .env.example .env
 ```
 
 ### Сервисы в `docker-compose.yml`
@@ -57,6 +53,7 @@ cp .env.example .env
 | :--- | :--- |
 | Лендинг | http://localhost |
 | Витрина магазина | http://localhost/shop |
+| Личный кабинет покупателя | http://localhost/shop/account |
 | Панель администратора (`admin@store.local` / `secret`) | http://localhost/shop/admin |
 | Swagger UI (.NET API) | http://localhost/swagger |
 | Healthcheck API + БД | http://localhost/health |

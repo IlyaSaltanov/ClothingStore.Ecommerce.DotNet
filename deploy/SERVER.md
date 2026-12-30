@@ -84,7 +84,7 @@ cd /opt/clothingstore
 cp .env.example .env
 ```
 
-В `.env` замените `POSTGRES_PASSWORD`. Порты `APP_PORT`, `API_PORT` и `POSTGRES_PORT` на сервере ни на что не влияют: серверный compose их не публикует.
+В `.env` замените `POSTGRES_PASSWORD`, задайте `ASPNETCORE_ENVIRONMENT=Production` и `AUTH_ALLOWED_ORIGIN=https://ВАШ-ДОМЕН`. Заполните `AUTH_SIGNING_KEY_BASE64` значением из `openssl rand -base64 32` и сохраните ключ между обновлениями. Серверный compose не публикует порты `APP_PORT`, `API_PORT` и `POSTGRES_PORT`.
 
 Поднимите магазин двумя файлами. Флаг `-f` отключает автоматический `docker-compose.override.yml`, иначе Compose попытается занять порт 80.
 

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 import { CatalogSearch, SearchForm } from "../components/catalog-search";
+import { AccountLink, CustomerSessionProvider } from "../components/customer-session";
 import { Wordmark } from "../components/shop";
 import "./globals.css";
 
@@ -19,13 +20,16 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="ru">
       <body>
         <a className="skip-link" href="#main-content">К содержанию</a>
-        <header className="app-bar">
-          <div className="shell app-bar-inner">
-            <Wordmark />
-            <Suspense fallback={<SearchForm />}><CatalogSearch /></Suspense>
-          </div>
-        </header>
-        <main id="main-content">{children}</main>
+        <CustomerSessionProvider>
+          <header className="app-bar">
+            <div className="shell app-bar-inner">
+              <Wordmark />
+              <Suspense fallback={<SearchForm />}><CatalogSearch /></Suspense>
+              <AccountLink />
+            </div>
+          </header>
+          <main id="main-content">{children}</main>
+        </CustomerSessionProvider>
         <footer className="app-footer">
           <div className="shell footer-inner">
             <small>© ClothingStore</small>

@@ -27,6 +27,8 @@ services:
     restart: unless-stopped
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      Auth__SigningKeyBase64: ${AUTH_SIGNING_KEY_BASE64:-}
+      Auth__AllowedOrigins__1: ${AUTH_ALLOWED_ORIGIN:-http://localhost}
       ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-clothingstore};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}
     depends_on:
       postgres:
