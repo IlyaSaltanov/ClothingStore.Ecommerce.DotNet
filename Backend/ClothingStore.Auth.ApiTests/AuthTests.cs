@@ -23,6 +23,28 @@ public sealed class AuthTests(AuthFactory factory) : IClassFixture<AuthFactory>
     private const string Password = "ExamplePass2026!";
     private sealed record Session(Guid UserId, string Email, string Access, string Refresh);
 
+    [Fact]
+    public async Task Shopping_requires_the_cart_owners_access_token()
+    {
+        using var client = factory.NewClient();
+        var owner = await LoginNewUser();
+        var other = await LoginNewUser();
+        var path = $"/api/carts/{owner.UserId}";
+        using var anonymous = await client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", other.Access);
+        using var foreign = await client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.Forbidden, foreign.StatusCode);
+        using var checkout = await client.PostAsJsonAsync("/api/checkouts",
+            new { customerId = owner.UserId, address = "Москва, Мира, 1", method = "card" });
+        Assert.Equal(HttpStatusCode.Forbidden, checkout.StatusCode);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", owner.Access);
+        using var own = await client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.OK, own.StatusCode);
+    }
+
     private async Task<Session> LoginNewUser(string? name = "Михаил")
     {
         using var client = factory.NewClient();
