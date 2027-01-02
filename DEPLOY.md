@@ -1,19 +1,25 @@
 # Ручной деплой ClothingStore на Linux
 
-Проект рассчитан на сервер, где уже работает Caddy. Магазин свой Caddy не поднимает и порты 80/443 не занимает. Снаружи пользователи открывают домен магазина, Caddy выпускает сертификат и передаёт запросы во внутренний HTTP-шлюз.
+Проект рассчитан на сервер, где уже работает Caddy. Магазин свой Caddy не поднимает и порты 80/443 не занимает. Снаружи пользователи открывают `https://shop.saltanovilya.ru`. Caddy выпускает сертификат и сам разводит пути:
 
-Витрина и лендинг остаются отдельными контейнерами Next.js. Их нельзя отдать статикой из ASP.NET: у витрины есть серверные маршруты сессии, корзины и админки. Поэтому Caddy проксирует один вход — контейнер `clothingstore-gateway`. Шлюз уже разводит `/` на лендинг, `/shop` на витрину, `/api`, `/health` и `/swagger` на backend.
+- `/api/*`, `/health`, `/swagger*` → контейнер `clothingstore-api`
+- `/shop*` → контейнер витрины `clothingstore-web`
+- всё остальное → контейнер лендинга `clothingstore-landing`
 
-Каталог, остатки, корзина, заказы и учётные записи хранятся в PostgreSQL. При старте API сам применяет миграции, заполняет стили и категории, при пустой базе может записать демонстрационные товары и создаёт администратора из переменных окружения.
+Внутренний nginx-шлюз на сервере не используется. Локально его можно оставить только для удобного `localhost`.
+
+Почему пути не пересекаются: backend слушает `/api/*`, а серверные маршруты Next.js витрины живут под basePath `/shop`, то есть `/shop/api/session`, `/shop/api/catalog-items` и остальные ручки витрины. Их Caddy отправляет в Next.js, а не в ASP.NET.
+
+Каталог, остатки, корзина, заказы и учётные записи хранятся в PostgreSQL. При старте API применяет миграции, заполняет стили и категории, в пустую базу записывает 11 демонстрационных товаров и создаёт администратора из `.env`. Повторный старт сид не трогает уже существующие товары.
 
 ## Что выбрать для связи с Caddy
 
-Есть два рабочих варианта. Оба не публикуют PostgreSQL и backend в интернет.
+Оба варианта не публикуют PostgreSQL в интернет.
 
-1. **Общая Docker-сеть `web` (рекомендуется).** Caddy и шлюз магазина видят друг друга по имени контейнера. На хосте ничего дополнительно не открывается.
-2. **Только loopback.** Шлюз слушает `127.0.0.1:8088`. Так удобно, если Caddy запущен не в Docker, а как служба хоста. Снаружи этот порт не торчит.
+1. **Общая Docker-сеть `web` (рекомендуется).** Caddy видит `clothingstore-api`, `clothingstore-web` и `clothingstore-landing` по имени контейнера.
+2. **Только loopback.** API слушает `127.0.0.1:8080`, витрина `127.0.0.1:3001`, лендинг `127.0.0.1:3002`. Так удобно, если Caddy запущен как служба хоста.
 
-Не проксируйте магазин на `127.0.0.1` из контейнера Caddy: для процесса внутри контейнера это сам Caddy, а не соседний сервис.
+Не проксируйте магазин на `127.0.0.1` из контейнера Caddy: для процесса внутри контейнера это сам Caddy.
 
 ## Что установить на сервер
 
@@ -22,8 +28,6 @@
 - уже работающий Caddy
 - свободное место под образы, том PostgreSQL и резервные копии
 
-Проверка:
-
 ```bash
 docker --version
 docker compose version
@@ -31,7 +35,7 @@ docker compose version
 
 ## 1. DNS
 
-Создайте A-запись домена магазина на IP сервера. Пока имя не указывает на сервер, Caddy не получит сертификат. В инструкции домен обозначен как `ВАШ-ДОМЕН`.
+A-запись `shop.saltanovilya.ru` должна указывать на IP сервера. Пока имя не резолвится, Caddy не получит сертификат.
 
 ## 2. Общая сеть
 
@@ -41,37 +45,41 @@ docker compose version
 docker network create web
 ```
 
-Если сеть уже есть, Docker сообщит об этом. Повторно создавать её не нужно.
-
 Контейнер Caddy должен состоять в сети `web`. Если Caddy живёт в другом compose-проекте, добавьте сеть `web` к его сервису и не убирайте его собственную сеть.
 
 ## 3. Блок в Caddyfile
 
-Пример лежит в `deploy/Caddyfile.example`.
+Готовый пример лежит в `deploy/Caddyfile.example`.
 
 Для общей сети:
 
 ```caddyfile
-ВАШ-ДОМЕН {
+shop.saltanovilya.ru {
 	encode gzip
-	reverse_proxy clothingstore-gateway:80
+
+	handle /api/* {
+		reverse_proxy clothingstore-api:8080
+	}
+	handle /health {
+		reverse_proxy clothingstore-api:8080
+	}
+	handle /swagger* {
+		reverse_proxy clothingstore-api:8080
+	}
+	handle /shop* {
+		reverse_proxy clothingstore-web:3001
+	}
+	handle {
+		reverse_proxy clothingstore-landing:3002
+	}
 }
 ```
 
-Для loopback:
-
-```caddyfile
-ВАШ-ДОМЕН {
-	encode gzip
-	reverse_proxy 127.0.0.1:8088
-}
-```
+Caddy сам передаёт `X-Forwarded-For`, `X-Forwarded-Proto` и `X-Forwarded-Host`. API читает эти заголовки. Cookie сессии и refresh на HTTPS получают флаг `Secure`.
 
 После правки перечитайте конфиг Caddy тем способом, которым он уже управляется на сервере. Второй экземпляр Caddy на 80/443 не запускайте.
 
 ## 4. Каталог проекта
-
-Положите репозиторий отдельно, например в `/opt/clothingstore`.
 
 ```bash
 sudo mkdir -p /opt/clothingstore
@@ -81,7 +89,7 @@ cd /opt/clothingstore
 git checkout develop
 ```
 
-Пока изменения этой работы не влиты в `main`, для проверки берите ветку `develop` или feature-ветку из pull request.
+Пока изменения этой работы не влиты в `main`, для проверки берите ветку из pull request.
 
 ## 5. Файл `.env`
 
@@ -90,16 +98,19 @@ cd /opt/clothingstore
 cp .env.example .env
 ```
 
-Заполните как минимум:
+Заполните сами:
 
 - `POSTGRES_PASSWORD` — пароль базы. Образ PostgreSQL применяет его только при первом создании тома.
-- `AUTH_SIGNING_KEY_BASE64` — случайный ключ: `openssl rand -base64 32`. Сохраните его между обновлениями, иначе все сессии станут недействительны.
-- `AUTH_ALLOWED_ORIGIN=https://ВАШ-ДОМЕН` — точный origin браузера, без завершающего слэша.
-- `AUTH_COOKIE_SECURE=true` на сервере с HTTPS.
-- `ASPNETCORE_ENVIRONMENT=Production`
-- `ADMIN_EMAIL` и `ADMIN_PASSWORD` — учётная запись панели `/shop/admin`. Пароль не короче 8 символов.
+- `AUTH_SIGNING_KEY_BASE64` — `openssl rand -base64 32`. Сохраните ключ между обновлениями.
+- `ADMIN_EMAIL` и `ADMIN_PASSWORD` — учётная запись `/shop/admin`. Пароль не короче 8 символов.
 
-`CATALOG_SEED_DEMO_PRODUCTS=true` заполняет пустую базу демонстрационным ассортиментом, чтобы витрина открывалась сразу. Если нужен пустой каталог, поставьте `false` и публикуйте товары через админку.
+Оставьте:
+
+- `ASPNETCORE_ENVIRONMENT=Production`
+- `AUTH_ALLOWED_ORIGIN=https://shop.saltanovilya.ru`
+- `AUTH_COOKIE_SECURE=true`
+- `PUBLIC_ORIGIN=https://shop.saltanovilya.ru`
+- `CATALOG_SEED_DEMO_PRODUCTS=true`
 
 Файл `.env` в git не коммитьте.
 
@@ -119,27 +130,27 @@ cd /opt/clothingstore
 docker compose -f docker-compose.yml -f docker-compose.server.yml -f docker-compose.server.loopback.yml up -d --build
 ```
 
-Команда `docker compose up` без `-f` на сервере не подходит: локальный `docker-compose.override.yml` попытается занять порты 80, 5216 и 5433.
+Команда `docker compose up` без `-f` на сервере не подходит: локальный override поднимет nginx и займёт лишние порты.
 
-Миграции применяются при старте контейнера `api`. Отдельный скрипт `deploy/migrate.sh` проверяет health API и напоминает, что повторный прогон делается перезапуском этого сервиса.
+Миграции применяются при старте контейнера `api`. Скрипт `deploy/migrate.sh` проверяет health API.
 
 ## 7. Проверка
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.server.yml ps
-curl -fsS https://ВАШ-ДОМЕН/health
-curl -fsS https://ВАШ-ДОМЕН/shop
+curl -fsS https://shop.saltanovilya.ru/health
+curl -fsS https://shop.saltanovilya.ru/shop
 ```
 
 | Раздел | URL |
 | :--- | :--- |
-| Лендинг | `https://ВАШ-ДОМЕН/` |
-| Витрина | `https://ВАШ-ДОМЕН/shop` |
-| Кабинет покупателя | `https://ВАШ-ДОМЕН/shop/account` |
-| Админка | `https://ВАШ-ДОМЕН/shop/admin` |
-| Health API и базы | `https://ВАШ-ДОМЕН/health` |
+| Лендинг | `https://shop.saltanovilya.ru/` |
+| Витрина | `https://shop.saltanovilya.ru/shop` |
+| Кабинет покупателя | `https://shop.saltanovilya.ru/shop/account` |
+| Админка | `https://shop.saltanovilya.ru/shop/admin` |
+| Health API и базы | `https://shop.saltanovilya.ru/health` |
 
-Swagger на рабочем сервере лучше не публиковать наружу. Если он нужен для отладки, откройте его только через SSH-туннель к внутреннему API.
+Swagger на рабочем сервере лучше не публиковать наружу. Если он нужен для отладки, откройте его только через SSH-туннель.
 
 ## Обновление
 
@@ -166,9 +177,9 @@ cd /opt/clothingstore
 ./deploy/backup-db.sh
 ```
 
-Файлы появятся в `backups/`. Этот каталог в git не хранится. Имеет смысл копировать архивы с сервера на другую машину.
+Файлы появятся в `backups/`. Этот каталог в git не хранится.
 
-Восстановление из копии:
+Восстановление:
 
 ```bash
 gunzip -c backups/clothingstore-YYYYMMDDTHHMMSSZ.sql.gz \
@@ -176,13 +187,18 @@ gunzip -c backups/clothingstore-YYYYMMDDTHHMMSSZ.sql.gz \
     psql -U postgres -d clothingstore
 ```
 
-Перед восстановлением остановите `api` и `web-app`, чтобы они не писали в базу во время заливки.
+Перед восстановлением остановите `api` и `web-app`.
 
 ## Локальный запуск
 
 ```bash
 cp .env.example .env
-# заполните AUTH_SIGNING_KEY_BASE64, POSTGRES_PASSWORD и ADMIN_PASSWORD
+# для localhost поставьте:
+# ASPNETCORE_ENVIRONMENT=Development
+# AUTH_ALLOWED_ORIGIN=http://localhost
+# AUTH_ALLOWED_ORIGIN_EXTRA=http://localhost:3001
+# AUTH_COOKIE_SECURE=false
+# заполните AUTH_SIGNING_KEY_BASE64, POSTGRES_PASSWORD, ADMIN_EMAIL и ADMIN_PASSWORD
 docker compose up --build
 ```
 

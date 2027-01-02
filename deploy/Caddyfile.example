@@ -1,16 +1,46 @@
-# Пример для уже запущенного Caddy. Подставьте свой домен.
+# Готовый блок для уже запущенного Caddy.
+# Витрина живёт на /shop, поэтому её серверные маршруты — /shop/api/*,
+# а backend API — /api/*. Эти префиксы не пересекаются.
 # Не поднимайте второй Caddy на 80/443.
 
 # Вариант 1. Caddy и магазин в общей Docker-сети web.
-# Caddy видит контейнер clothingstore-gateway по имени.
-ВАШ-ДОМЕН {
+shop.saltanovilya.ru {
 	encode gzip
-	reverse_proxy clothingstore-gateway:80
+
+	handle /api/* {
+		reverse_proxy clothingstore-api:8080
+	}
+	handle /health {
+		reverse_proxy clothingstore-api:8080
+	}
+	handle /swagger* {
+		reverse_proxy clothingstore-api:8080
+	}
+	handle /shop* {
+		reverse_proxy clothingstore-web:3001
+	}
+	handle {
+		reverse_proxy clothingstore-landing:3002
+	}
 }
 
-# Вариант 2. Caddy на хосте, шлюз опубликован только на loopback.
-# В этом случае дополнительно используйте docker-compose.server.loopback.yml.
-# ВАШ-ДОМЕН {
+# Вариант 2. Caddy на хосте, контейнеры опубликованы только на 127.0.0.1.
+# Нужен docker-compose.server.loopback.yml.
+# shop.saltanovilya.ru {
 # 	encode gzip
-# 	reverse_proxy 127.0.0.1:8088
+# 	handle /api/* {
+# 		reverse_proxy 127.0.0.1:8080
+# 	}
+# 	handle /health {
+# 		reverse_proxy 127.0.0.1:8080
+# 	}
+# 	handle /swagger* {
+# 		reverse_proxy 127.0.0.1:8080
+# 	}
+# 	handle /shop* {
+# 		reverse_proxy 127.0.0.1:3001
+# 	}
+# 	handle {
+# 		reverse_proxy 127.0.0.1:3002
+# 	}
 # }

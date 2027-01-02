@@ -28,7 +28,7 @@
 
 ## 🐳 Запуск всего проекта в Docker
 
-Скопируйте `.env.example` в `.env` и заполните `AUTH_SIGNING_KEY_BASE64`, `POSTGRES_PASSWORD` и `ADMIN_PASSWORD`. Ключ подписи должен быть случайным и не короче 32 байт в Base64: `openssl rand -base64 32`. Если открываете магазин по другому адресу, укажите его origin в `AUTH_ALLOWED_ORIGIN`, например `http://localhost`.
+Скопируйте `.env.example` в `.env` и заполните `AUTH_SIGNING_KEY_BASE64`, `POSTGRES_PASSWORD`, `ADMIN_EMAIL` и `ADMIN_PASSWORD`. Ключ подписи должен быть случайным и не короче 32 байт в Base64: `openssl rand -base64 32`. Для локального запуска поставьте `AUTH_ALLOWED_ORIGIN=http://localhost` и `AUTH_COOKIE_SECURE=false`. На сервере origin магазина — `https://shop.saltanovilya.ru`.
 
 Запустите проект из корня репозитория.
 
@@ -38,14 +38,11 @@ docker compose up --build
 
 ### Сервисы в `docker-compose.yml`
 
-- **`gateway`** (`nginx:1.27-alpine`) — единая точка входа для всего приложения. Локально слушает порт `80` (его добавляет `docker-compose.override.yml`). Сертификат не выпускает: на сервере HTTPS делает уже запущенный Caddy, см. `deploy/SERVER.md`.
-  - `/` → лендинг (`landing`)
-  - `/shop` и `/shop/admin` → витрина и админ-панель (`web-app`)
-  - `/api/*`, `/swagger`, `/health` → ASP.NET Core Web API (`api`)
 - **`landing`** (Next.js 16 standalone) — лендинг.
-- **`web-app`** (Next.js 16 standalone) — каталог, карточки товаров и админ-панель. Каталог, стили и категории читаются из `.NET api` и PostgreSQL.
-- **`api`** (ASP.NET Core 10) — REST API с автоматическим применением EF Core миграций при старте. При пустой базе может записать демонстрационный каталог и создать администратора из `.env`. Локально также доступен напрямую на порту `5216`.
+- **`web-app`** (Next.js 16 standalone) — каталог, карточки товаров и админ-панель. Каталог, стили и категории читаются из `.NET api` и PostgreSQL. Серверные маршруты витрины живут под `/shop/api`.
+- **`api`** (ASP.NET Core 10) — REST API с автоматическим применением EF Core миграций при старте. В пустую базу записываются 11 демонстрационных товаров, администратор создаётся из `.env`. Локально также доступен напрямую на порту `5216`.
 - **`postgres`** (PostgreSQL 16) — база данных с постоянным хранением в volume `clothingstore-pg`. Локально порт `5433`, на сервере наружу не публикуется.
+- **`gateway`** (`nginx:1.27-alpine`) — только локальная точка входа из `docker-compose.override.yml`. На сервере пути разводит Caddy, см. [DEPLOY.md](DEPLOY.md).
 
 ### Адреса после запуска
 
