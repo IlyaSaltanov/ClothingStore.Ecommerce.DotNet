@@ -30,7 +30,7 @@ async function handle(request: Request, { params }: Context) {
     const method = request.method;
     const ok = (value: unknown, status = 200) => Response.json(value, { status });
 
-    if (segments[0] === "admin") requireAdmin(token);
+    if (segments[0] === "admin") await requireAdmin(token);
 
     switch (`${method} ${route}`) {
       case "GET styles": return ok(await listStyles());

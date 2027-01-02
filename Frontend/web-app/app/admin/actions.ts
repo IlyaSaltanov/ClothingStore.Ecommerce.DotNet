@@ -1,13 +1,21 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { requireAdminSession } from "../../lib/admin-session";
+import { loginBackendAdmin } from "../../lib/backend-client";
 import type { ApiError, CreateCategoryRequest, CreateStyleRequest, LoginRequest, UpsertProductRequest } from "../../lib/contract";
 import { adminCookie, createCategory, createStyle, login, MockError, saveProduct } from "../../lib/mock-store";
 
 const field = (form: FormData, key: string) => String(form.get(key) ?? "");
+
+async function requestOrigin() {
+  const headerStore = await headers();
+  const host = headerStore.get("x-forwarded-host")?.split(",")[0].trim() || headerStore.get("host")?.trim();
+  const proto = headerStore.get("x-forwarded-proto")?.split(",")[0].trim() || "http";
+  return host ? `${proto}://${host}` : "http://localhost";
+}
 const numeric = (value: string) => value.trim() ? Number(value) : NaN;
 
 function actionError(error: unknown): ApiError {
@@ -18,10 +26,13 @@ function actionError(error: unknown): ApiError {
 export async function signIn(_: ApiError | null, form: FormData): Promise<ApiError> {
   const credentials: LoginRequest = { email: field(form, "email").trim(), password: field(form, "password") };
   try {
-    const { accessToken, expiresIn } = login(credentials);
-    (await cookies()).set(adminCookie, accessToken, { httpOnly: true, sameSite: "lax", path: "/", maxAge: expiresIn });
+    const session = process.env.BACKEND_API_URL?.trim()
+      ? await loginBackendAdmin(credentials.email, credentials.password, await requestOrigin())
+      : login(credentials);
+    (await cookies()).set(adminCookie, session.accessToken, { httpOnly: true, sameSite: "lax", path: "/", maxAge: session.expiresIn });
   } catch (error) {
-    return actionError(error);
+    if (error instanceof MockError) return actionError(error);
+    return { message: error instanceof Error ? error.message : "Проверьте электронную почту и пароль." };
   }
   redirect("/admin");
 }
