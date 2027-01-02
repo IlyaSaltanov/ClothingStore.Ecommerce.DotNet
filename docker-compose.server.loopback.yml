@@ -1,4 +1,4 @@
-# Caddy на хосте ходит на loopback-порты. Снаружи они не публикуются.
+# Caddy на хосте ходит на loopback-порты. Снаружи их не публикую.
 # Запуск:
 #   docker compose -f docker-compose.yml -f docker-compose.server.yml -f docker-compose.server.loopback.yml up -d --build
 services:

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Резервная копия PostgreSQL магазина. Запускайте из корня репозитория.
+# Резервная копия PostgreSQL магазина. Запускаю из корня репозитория.
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 

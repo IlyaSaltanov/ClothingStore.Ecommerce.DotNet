@@ -1,32 +1,32 @@
 # Ручной деплой ClothingStore на Linux
 
-Проект рассчитан на сервер, где уже работает Caddy. Магазин свой Caddy не поднимает и порты 80/443 не занимает. Снаружи пользователи открывают `https://shop.saltanovilya.ru`. Caddy выпускает сертификат и сам разводит пути:
+Магазин ставлю на сервер, где уже работает Caddy. Свой Caddy не поднимаю и порты 80/443 не занимаю. Снаружи открывается `https://shop.saltanovilya.ru`. Caddy выпускает сертификат и сам разводит пути:
 
-- `/api/*`, `/health`, `/swagger*` → контейнер `clothingstore-api`
-- `/shop*` → контейнер витрины `clothingstore-web`
-- всё остальное → контейнер лендинга `clothingstore-landing`
+- `/api/*`, `/health`, `/swagger*` идут в контейнер `clothingstore-api`
+- `/shop*` идёт в контейнер витрины `clothingstore-web`
+- всё остальное идёт в контейнер лендинга `clothingstore-landing`
 
-Внутренний nginx-шлюз на сервере не используется. Локально его можно оставить только для удобного `localhost`.
+Внутренний nginx на сервере не использую. Локально оставляю его только чтобы `localhost` открывался одной точкой.
 
-Почему пути не пересекаются: backend слушает `/api/*`, а серверные маршруты Next.js витрины живут под basePath `/shop`, то есть `/shop/api/session`, `/shop/api/catalog-items` и остальные ручки витрины. Их Caddy отправляет в Next.js, а не в ASP.NET.
+Пути не пересекаются, потому что backend слушает `/api/*`, а серверные маршруты витрины живут под `/shop`: `/shop/api/session`, `/shop/api/catalog-items` и остальные ручки Next.js. Их Caddy отправляет в витрину, а не в ASP.NET.
 
-Каталог, остатки, корзина, заказы и учётные записи хранятся в PostgreSQL. При старте API применяет миграции, заполняет стили и категории, в пустую базу записывает 11 демонстрационных товаров и создаёт администратора из `.env`. Повторный старт сид не трогает уже существующие товары.
+Каталог, остатки, корзина, заказы и учётные записи лежат в PostgreSQL. При старте API применяет миграции, заполняет стили и категории, в пустую базу записывает 11 демонстрационных товаров и создаёт администратора из `.env`. Повторный старт уже существующие товары не трогает, поэтому правки из админки сохраняются.
 
-## Что выбрать для связи с Caddy
+## Как связать магазин с Caddy
 
 Оба варианта не публикуют PostgreSQL в интернет.
 
-1. **Общая Docker-сеть `web` (рекомендуется).** Caddy видит `clothingstore-api`, `clothingstore-web` и `clothingstore-landing` по имени контейнера.
-2. **Только loopback.** API слушает `127.0.0.1:8080`, витрина `127.0.0.1:3001`, лендинг `127.0.0.1:3002`. Так удобно, если Caddy запущен как служба хоста.
+1. **Общая Docker-сеть `web`.** Так делаю в первую очередь. Caddy видит `clothingstore-api`, `clothingstore-web` и `clothingstore-landing` по имени контейнера.
+2. **Только loopback.** API слушает `127.0.0.1:8080`, витрина `127.0.0.1:3001`, лендинг `127.0.0.1:3002`. Этот вариант нужен, если Caddy запущен как служба хоста.
 
-Не проксируйте магазин на `127.0.0.1` из контейнера Caddy: для процесса внутри контейнера это сам Caddy.
+Из контейнера Caddy магазин на `127.0.0.1` не проксирую: для процесса внутри контейнера это сам Caddy.
 
-## Что установить на сервер
+## Что поставить на сервер
 
 - Docker Engine и плагин Compose
 - Git
 - уже работающий Caddy
-- свободное место под образы, том PostgreSQL и резервные копии
+- место под образы, том PostgreSQL и резервные копии
 
 ```bash
 docker --version
@@ -45,7 +45,7 @@ A-запись `shop.saltanovilya.ru` должна указывать на IP с
 docker network create web
 ```
 
-Контейнер Caddy должен состоять в сети `web`. Если Caddy живёт в другом compose-проекте, добавьте сеть `web` к его сервису и не убирайте его собственную сеть.
+Контейнер Caddy должен быть в сети `web`. Если Caddy живёт в другом compose-проекте, добавляю сеть `web` к его сервису и не убираю его собственную сеть.
 
 ## 3. Блок в Caddyfile
 
@@ -77,7 +77,7 @@ shop.saltanovilya.ru {
 
 Caddy сам передаёт `X-Forwarded-For`, `X-Forwarded-Proto` и `X-Forwarded-Host`. API читает эти заголовки. Cookie сессии и refresh на HTTPS получают флаг `Secure`.
 
-После правки перечитайте конфиг Caddy тем способом, которым он уже управляется на сервере. Второй экземпляр Caddy на 80/443 не запускайте.
+После правки перечитываю конфиг Caddy тем способом, которым он уже управляется на сервере. Второй экземпляр Caddy на 80/443 не запускаю.
 
 ## 4. Каталог проекта
 
@@ -89,7 +89,7 @@ cd /opt/clothingstore
 git checkout develop
 ```
 
-Пока изменения этой работы не влиты в `main`, для проверки берите ветку из pull request.
+Пока эти изменения не влиты в `main`, для проверки беру ветку из pull request.
 
 ## 5. Файл `.env`
 
@@ -98,13 +98,13 @@ cd /opt/clothingstore
 cp .env.example .env
 ```
 
-Заполните сами:
+Заполняю сам:
 
-- `POSTGRES_PASSWORD` — пароль базы. Образ PostgreSQL применяет его только при первом создании тома.
-- `AUTH_SIGNING_KEY_BASE64` — `openssl rand -base64 32`. Сохраните ключ между обновлениями.
-- `ADMIN_EMAIL` и `ADMIN_PASSWORD` — учётная запись `/shop/admin`. Пароль не короче 8 символов.
+- `POSTGRES_PASSWORD` – пароль базы. Образ PostgreSQL применяет его только при первом создании тома.
+- `AUTH_SIGNING_KEY_BASE64` – `openssl rand -base64 32`. Ключ сохраняю между обновлениями.
+- `ADMIN_EMAIL` и `ADMIN_PASSWORD` – учётная запись `/shop/admin`. Пароль не короче 8 символов.
 
-Оставьте:
+Оставляю:
 
 - `ASPNETCORE_ENVIRONMENT=Production`
 - `AUTH_ALLOWED_ORIGIN=https://shop.saltanovilya.ru`
@@ -112,7 +112,7 @@ cp .env.example .env
 - `PUBLIC_ORIGIN=https://shop.saltanovilya.ru`
 - `CATALOG_SEED_DEMO_PRODUCTS=true`
 
-Файл `.env` в git не коммитьте.
+Файл `.env` в git не коммичу.
 
 ## 6. Запуск
 
@@ -130,7 +130,7 @@ cd /opt/clothingstore
 docker compose -f docker-compose.yml -f docker-compose.server.yml -f docker-compose.server.loopback.yml up -d --build
 ```
 
-Команда `docker compose up` без `-f` на сервере не подходит: локальный override поднимет nginx и займёт лишние порты.
+Команду `docker compose up` без `-f` на сервере не использую: локальный override поднимет nginx и займёт лишние порты.
 
 Миграции применяются при старте контейнера `api`. Скрипт `deploy/migrate.sh` проверяет health API.
 
@@ -150,7 +150,7 @@ curl -fsS https://shop.saltanovilya.ru/shop
 | Админка | `https://shop.saltanovilya.ru/shop/admin` |
 | Health API и базы | `https://shop.saltanovilya.ru/health` |
 
-Swagger на рабочем сервере лучше не публиковать наружу. Если он нужен для отладки, откройте его только через SSH-туннель.
+Swagger на рабочем сервере наружу не публикую. Если он нужен для отладки, открываю его только через SSH-туннель.
 
 ## Обновление
 
@@ -160,7 +160,7 @@ git pull
 docker compose -f docker-compose.yml -f docker-compose.server.yml up -d --build
 ```
 
-Caddy перезапускайте только если менялся его Caddyfile.
+Caddy перезапускаю только если менялся его Caddyfile.
 
 ## Логи
 
@@ -177,7 +177,7 @@ cd /opt/clothingstore
 ./deploy/backup-db.sh
 ```
 
-Файлы появятся в `backups/`. Этот каталог в git не хранится.
+Файлы появляются в `backups/`. Этот каталог в git не храню.
 
 Восстановление:
 
@@ -187,30 +187,30 @@ gunzip -c backups/clothingstore-YYYYMMDDTHHMMSSZ.sql.gz \
     psql -U postgres -d clothingstore
 ```
 
-Перед восстановлением остановите `api` и `web-app`.
+Перед восстановлением останавливаю `api` и `web-app`.
 
 ## Локальный запуск
 
 ```bash
 cp .env.example .env
-# для localhost поставьте:
+# для localhost ставлю:
 # ASPNETCORE_ENVIRONMENT=Development
 # AUTH_ALLOWED_ORIGIN=http://localhost
 # AUTH_ALLOWED_ORIGIN_EXTRA=http://localhost:3001
 # AUTH_COOKIE_SECURE=false
-# заполните AUTH_SIGNING_KEY_BASE64, POSTGRES_PASSWORD, ADMIN_EMAIL и ADMIN_PASSWORD
+# заполняю AUTH_SIGNING_KEY_BASE64, POSTGRES_PASSWORD, ADMIN_EMAIL и ADMIN_PASSWORD
 docker compose up --build
 ```
 
-Локально магазин открывается на `http://localhost`, витрина — на `http://localhost/shop`.
+Локально магазин открывается на `http://localhost`, витрина – на `http://localhost/shop`.
 
-## Что пока не делается
+## Что пока не делаю
 
-Автоматический деплой в этой задаче не настраивается. Позже его можно собрать так:
+Автоматический деплой пока не настраиваю. Позже его можно собрать так:
 
 1. GitHub Actions на push в `develop`: `dotnet test` и проверка frontend.
-2. После ручного вливания в `main` — сборка образов.
-3. Выкладка на сервер по SSH: `git pull` и `docker compose ... up -d --build`.
+2. После ручного вливания в `main` собираю образы.
+3. Выкладываю на сервер по SSH: `git pull` и `docker compose ... up -d --build`.
 4. Отдельный job для `./deploy/backup-db.sh` перед обновлением.
 
-Секреты CI храните в секретах репозитория, не в файлах проекта.
+Секреты CI храню в секретах репозитория, не в файлах проекта.

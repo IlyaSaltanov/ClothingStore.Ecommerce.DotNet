@@ -28,7 +28,7 @@
 
 ## 🐳 Запуск всего проекта в Docker
 
-Скопируйте `.env.example` в `.env` и заполните `AUTH_SIGNING_KEY_BASE64`, `POSTGRES_PASSWORD`, `ADMIN_EMAIL` и `ADMIN_PASSWORD`. Ключ подписи должен быть случайным и не короче 32 байт в Base64: `openssl rand -base64 32`. Для локального запуска поставьте `AUTH_ALLOWED_ORIGIN=http://localhost` и `AUTH_COOKIE_SECURE=false`. На сервере origin магазина — `https://shop.saltanovilya.ru`.
+Копирую `.env.example` в `.env` и заполняю `AUTH_SIGNING_KEY_BASE64`, `POSTGRES_PASSWORD`, `ADMIN_EMAIL` и `ADMIN_PASSWORD`. Ключ подписи делаю случайным и не короче 32 байт в Base64: `openssl rand -base64 32`. Для локального запуска ставлю `AUTH_ALLOWED_ORIGIN=http://localhost` и `AUTH_COOKIE_SECURE=false`. На сервере origin магазина – `https://shop.saltanovilya.ru`.
 
 Запустите проект из корня репозитория.
 
@@ -38,11 +38,11 @@ docker compose up --build
 
 ### Сервисы в `docker-compose.yml`
 
-- **`landing`** (Next.js 16 standalone) — лендинг.
-- **`web-app`** (Next.js 16 standalone) — каталог, карточки товаров и админ-панель. Каталог, стили и категории читаются из `.NET api` и PostgreSQL. Серверные маршруты витрины живут под `/shop/api`.
-- **`api`** (ASP.NET Core 10) — REST API с автоматическим применением EF Core миграций при старте. В пустую базу записываются 11 демонстрационных товаров, администратор создаётся из `.env`. Локально также доступен напрямую на порту `5216`.
-- **`postgres`** (PostgreSQL 16) — база данных с постоянным хранением в volume `clothingstore-pg`. Локально порт `5433`, на сервере наружу не публикуется.
-- **`gateway`** (`nginx:1.27-alpine`) — только локальная точка входа из `docker-compose.override.yml`. На сервере пути разводит Caddy, см. [DEPLOY.md](DEPLOY.md).
+- **`landing`** (Next.js 16 standalone) – лендинг.
+- **`web-app`** (Next.js 16 standalone) – каталог, карточки товаров и админ-панель. Каталог, стили и категории читаются из `.NET api` и PostgreSQL. Серверные маршруты витрины живут под `/shop/api`.
+- **`api`** (ASP.NET Core 10) – REST API с автоматическим применением EF Core миграций при старте. В пустую базу записываются 11 демонстрационных товаров, администратор создаётся из `.env`. Локально также доступен напрямую на порту `5216`.
+- **`postgres`** (PostgreSQL 16) – база данных с постоянным хранением в volume `clothingstore-pg`. Локально порт `5433`, на сервере наружу не публикую.
+- **`gateway`** (`nginx:1.27-alpine`) – только локальная точка входа из `docker-compose.override.yml`. На сервере пути разводит Caddy, см. [DEPLOY.md](DEPLOY.md).
 
 ### Адреса после запуска
 
@@ -55,7 +55,7 @@ docker compose up --build
 | Swagger UI (.NET API) | http://localhost/swagger |
 | Healthcheck API + БД | http://localhost/health |
 
-Локальная команда `docker compose up --build` сама подхватывает `docker-compose.override.yml` и открывает порты `80`, `5216` и `5433`. На сервере этот файл не используется. Ручной деплой за уже работающим Caddy описан в [DEPLOY.md](DEPLOY.md).
+Локальная команда `docker compose up --build` сама подхватывает `docker-compose.override.yml` и открывает порты `80`, `5216` и `5433`. На сервере этот файл не использую. Ручной деплой за уже работающим Caddy описал в [DEPLOY.md](DEPLOY.md).
 
 ---
 

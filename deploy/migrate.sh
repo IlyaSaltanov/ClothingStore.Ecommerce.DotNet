@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Явное применение миграций. При обычном старте API делает это само.
+# Проверяю health API. При обычном старте миграции применяет сам API.
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 

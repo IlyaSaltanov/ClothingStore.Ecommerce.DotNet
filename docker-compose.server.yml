@@ -1,7 +1,7 @@
 # Сервер, где 80/443 уже заняты внешним Caddy.
 # Публичных портов нет. Caddy ходит в api, web-app и landing по общей сети web.
-# PostgreSQL остаётся только во внутренней сети проекта.
-# Вариант с публикацией на 127.0.0.1 включается файлом docker-compose.server.loopback.yml.
+# PostgreSQL оставляю только во внутренней сети проекта.
+# Вариант с публикацией на 127.0.0.1 включаю файлом docker-compose.server.loopback.yml.
 services:
   api:
     container_name: clothingstore-api

@@ -1,5 +1,5 @@
 # Базовый стек без публичных портов и без внутреннего шлюза.
-# Локально Compose подхватывает docker-compose.override.yml: там остаётся nginx только для localhost.
+# Локально Compose подхватывает docker-compose.override.yml: там оставляю nginx только для localhost.
 # На сервере маршрутизацию делает уже запущенный Caddy, см. DEPLOY.md.
 services:
   postgres:
