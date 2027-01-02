@@ -28,7 +28,7 @@
 
 ## 🐳 Запуск всего проекта в Docker
 
-Скопируйте `.env.example` в `.env` и заполните `AUTH_SIGNING_KEY_BASE64` случайным ключом не короче 32 байт в Base64. Сгенерировать ключ можно командой `openssl rand -base64 32`. Если открываете магазин по другому адресу или порту, укажите его origin в `AUTH_ALLOWED_ORIGIN`, например `http://localhost:8080`.
+Скопируйте `.env.example` в `.env` и заполните `AUTH_SIGNING_KEY_BASE64`, `POSTGRES_PASSWORD` и `ADMIN_PASSWORD`. Ключ подписи должен быть случайным и не короче 32 байт в Base64: `openssl rand -base64 32`. Если открываете магазин по другому адресу, укажите его origin в `AUTH_ALLOWED_ORIGIN`, например `http://localhost`.
 
 Запустите проект из корня репозитория.
 
@@ -43,8 +43,8 @@ docker compose up --build
   - `/shop` и `/shop/admin` → витрина и админ-панель (`web-app`)
   - `/api/*`, `/swagger`, `/health` → ASP.NET Core Web API (`api`)
 - **`landing`** (Next.js 16 standalone) — лендинг.
-- **`web-app`** (Next.js 16 standalone) — каталог, карточки товаров и админ-панель. Подключён к `.NET api` через `BACKEND_API_URL` (`GET /api/products`, `POST /api/products` с синхронизацией товаров в PostgreSQL) с fallback и расширенными атрибутами из `clothingstore-mock-db`.
-- **`api`** (ASP.NET Core 10) — REST API с автоматическим применением EF Core миграций при старте. Локально также доступен напрямую на порту `5216`.
+- **`web-app`** (Next.js 16 standalone) — каталог, карточки товаров и админ-панель. Каталог, стили и категории читаются из `.NET api` и PostgreSQL.
+- **`api`** (ASP.NET Core 10) — REST API с автоматическим применением EF Core миграций при старте. При пустой базе может записать демонстрационный каталог и создать администратора из `.env`. Локально также доступен напрямую на порту `5216`.
 - **`postgres`** (PostgreSQL 16) — база данных с постоянным хранением в volume `clothingstore-pg`. Локально порт `5433`, на сервере наружу не публикуется.
 
 ### Адреса после запуска
@@ -54,11 +54,11 @@ docker compose up --build
 | Лендинг | http://localhost |
 | Витрина магазина | http://localhost/shop |
 | Личный кабинет покупателя | http://localhost/shop/account |
-| Панель администратора (`admin@store.local` / `secret`) | http://localhost/shop/admin |
+| Панель администратора (учётка из `ADMIN_EMAIL` / `ADMIN_PASSWORD`) | http://localhost/shop/admin |
 | Swagger UI (.NET API) | http://localhost/swagger |
 | Healthcheck API + БД | http://localhost/health |
 
-Локальная команда `docker compose up --build` сама подхватывает `docker-compose.override.yml` и открывает порты `80`, `5216` и `5433`. На сервере этот файл не используется.
+Локальная команда `docker compose up --build` сама подхватывает `docker-compose.override.yml` и открывает порты `80`, `5216` и `5433`. На сервере этот файл не используется. Ручной деплой за уже работающим Caddy описан в [DEPLOY.md](DEPLOY.md).
 
 ---
 

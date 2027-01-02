@@ -43,6 +43,8 @@ $RECYCLE.BIN/
 TestResults/
 **/TestResults/
 pgdata/
+backups/
+**/.mock-data/
 *.trx
 cookies*.txt
 login*.json

@@ -1,0 +1,16 @@
+# Пример для уже запущенного Caddy. Подставьте свой домен.
+# Не поднимайте второй Caddy на 80/443.
+
+# Вариант 1. Caddy и магазин в общей Docker-сети web.
+# Caddy видит контейнер clothingstore-gateway по имени.
+ВАШ-ДОМЕН {
+	encode gzip
+	reverse_proxy clothingstore-gateway:80
+}
+
+# Вариант 2. Caddy на хосте, шлюз опубликован только на loopback.
+# В этом случае дополнительно используйте docker-compose.server.loopback.yml.
+# ВАШ-ДОМЕН {
+# 	encode gzip
+# 	reverse_proxy 127.0.0.1:8088
+# }

@@ -28,7 +28,12 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       Auth__SigningKeyBase64: ${AUTH_SIGNING_KEY_BASE64:-}
-      Auth__AllowedOrigins__1: ${AUTH_ALLOWED_ORIGIN:-http://localhost}
+      Auth__CookieSecure: ${AUTH_COOKIE_SECURE:-false}
+      Auth__AllowedOrigins__0: ${AUTH_ALLOWED_ORIGIN:-http://localhost}
+      Auth__AllowedOrigins__1: ${AUTH_ALLOWED_ORIGIN_EXTRA:-http://localhost:3001}
+      Admin__Email: ${ADMIN_EMAIL:-}
+      Admin__Password: ${ADMIN_PASSWORD:-}
+      Catalog__SeedDemoProducts: ${CATALOG_SEED_DEMO_PRODUCTS:-true}
       ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-clothingstore};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}
     depends_on:
       postgres:
@@ -38,7 +43,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
-      start_period: 15s
+      start_period: 20s
     networks:
       - clothingstore
 

@@ -1,0 +1,8 @@
+# Дополнительный вариант: Caddy на хосте ходит на 127.0.0.1:8088.
+# Не публикует PostgreSQL и не занимает 80/443.
+# Запуск:
+#   docker compose -f docker-compose.yml -f docker-compose.server.yml -f docker-compose.server.loopback.yml up -d --build
+services:
+  gateway:
+    ports:
+      - "127.0.0.1:8088:80"
