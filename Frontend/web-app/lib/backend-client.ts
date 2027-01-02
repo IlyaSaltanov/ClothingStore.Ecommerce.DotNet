@@ -1,4 +1,5 @@
 import { catalogAssetOrigin } from "./assets";
+import { sortProductSizes } from "./catalog-sizes";
 import type { Category, Characteristic, Gender, Product, ProductImage, ProductSize, Season, Style } from "./contract";
 
 export type BackendProductDto = {
@@ -166,7 +167,7 @@ export function mapBackendProduct(item: BackendProductDto, categories: Category[
     images: item.images?.length
       ? [...item.images].sort((first, second) => first.sortOrder - second.sortOrder)
       : [{ url: `${catalogAssetOrigin}/images/catalog/hoodie.webp`, sortOrder: 0 }],
-    sizes: item.sizes?.length ? item.sizes : [{ size: "Единый", inventory: 0 }],
+    sizes: sortProductSizes(item.sizes?.length ? item.sizes : [{ size: "Единый", inventory: 0 }]),
     characteristics: item.characteristics ?? [],
   };
 }

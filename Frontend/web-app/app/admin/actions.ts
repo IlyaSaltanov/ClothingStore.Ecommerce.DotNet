@@ -29,7 +29,11 @@ export async function signIn(_: ApiError | null, form: FormData): Promise<ApiErr
     const session = process.env.BACKEND_API_URL?.trim()
       ? await loginBackendAdmin(credentials.email, credentials.password, await requestOrigin())
       : login(credentials);
-    (await cookies()).set(adminCookie, session.accessToken, { httpOnly: true, sameSite: "lax", path: "/", maxAge: session.expiresIn });
+    const headerStore = await headers();
+    const secure = headerStore.get("x-forwarded-proto")?.split(",")[0].trim() === "https";
+    (await cookies()).set(adminCookie, session.accessToken, {
+      httpOnly: true, sameSite: "lax", path: "/", maxAge: session.expiresIn, secure,
+    });
   } catch (error) {
     if (error instanceof MockError) return actionError(error);
     return { message: error instanceof Error ? error.message : "Проверьте электронную почту и пароль." };

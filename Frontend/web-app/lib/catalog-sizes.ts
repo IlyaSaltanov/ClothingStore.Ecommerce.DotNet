@@ -12,6 +12,21 @@ function clothingRank(value: string) {
   return rank === -1 ? clothingOrder.length : rank;
 }
 
+export function compareProductSizes(first: string, second: string) {
+  const left = first.trim();
+  const right = second.trim();
+  const leftNumeric = numericSize.test(left);
+  const rightNumeric = numericSize.test(right);
+  if (leftNumeric && rightNumeric) {
+    return Number(left.replace(",", ".")) - Number(right.replace(",", ".")) || collator.compare(left, right);
+  }
+  return clothingRank(left) - clothingRank(right) || collator.compare(left, right);
+}
+
+export function sortProductSizes<T extends { size: string }>(sizes: T[]) {
+  return [...sizes].sort((first, second) => compareProductSizes(first.size, second.size));
+}
+
 export function groupCatalogSizes(options: FacetOption[], rootCategory?: string) {
   const clothing: FacetOption[] = [];
   const shoes: FacetOption[] = [];
