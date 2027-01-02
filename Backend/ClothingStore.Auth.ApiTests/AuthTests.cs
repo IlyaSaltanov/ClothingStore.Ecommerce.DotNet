@@ -6,6 +6,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using ClothingStore.Application.Identity;
+using ClothingStore.Domain.Identity;
 using ClothingStore.Infrastructure;
 using ClothingStore.Domain.Common;
 using ClothingStore.Domain.ValueObjects;
@@ -232,10 +233,11 @@ public sealed class AuthTests(AuthFactory factory) : IClassFixture<AuthFactory>
         using var response = await client.GetAsync("/api/users/me");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal(new[] { "email", "id", "name" },
+        Assert.Equal(new[] { "email", "id", "name", "role" },
             json.RootElement.EnumerateObject().Select(x => x.Name).OrderBy(x => x).ToArray());
         Assert.Equal(session.UserId, json.RootElement.GetProperty("id").GetGuid());
         Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty("name").ValueKind);
+        Assert.Equal("customer", json.RootElement.GetProperty("role").GetString());
     }
 
     [Theory]
@@ -299,6 +301,64 @@ public sealed class AuthTests(AuthFactory factory) : IClassFixture<AuthFactory>
         Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
         using var refresh = await PostCookie("/api/auth/refresh", b);
         Assert.Equal(HttpStatusCode.OK, refresh.StatusCode);
+    }
+
+    [Fact]
+    public async Task Catalog_writes_require_an_admin_token()
+    {
+        using var client = factory.NewClient();
+        using var anonymous = await client.PostAsJsonAsync("/api/styles", new { name = "Тест", slug = "test-style" });
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+
+        var customer = await LoginNewUser();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", customer.Access);
+        using var forbidden = await client.PostAsJsonAsync("/api/products", new { name = "Худи" });
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+
+        var admin = await LoginAdmin();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", admin.Access);
+        using var created = await client.PostAsJsonAsync("/api/styles", new { name = "Тестовый стиль", slug = $"qa-{Guid.NewGuid():N}"[..20] });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        using var me = await client.GetAsync("/api/users/me");
+        Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+        var profile = await me.Content.ReadFromJsonAsync<CurrentCustomerResponse>();
+        Assert.Equal("admin", profile!.Role);
+    }
+
+    [Fact]
+    public async Task Public_catalog_endpoints_stay_readable_without_a_token()
+    {
+        using var client = factory.NewClient();
+        using var products = await client.GetAsync("/api/products");
+        using var styles = await client.GetAsync("/api/styles");
+        using var categories = await client.GetAsync("/api/categories");
+        Assert.Equal(HttpStatusCode.OK, products.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, styles.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, categories.StatusCode);
+    }
+
+    private async Task<Session> LoginAdmin()
+    {
+        var email = $"admin-{Guid.NewGuid():N}@example.test";
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
+            var admin = ClothingStore.Domain.Identity.Customer.Register("Админ", new EmailAddress(email), hasher.Hash(Password), null);
+            admin.GrantAdmin();
+            db.Customers.Add(admin);
+            await db.SaveChangesAsync();
+        }
+
+        using var client = factory.NewClient();
+        using var login = await client.PostAsJsonAsync("/api/auth/login", new { email, password = Password });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        var token = (await login.Content.ReadFromJsonAsync<AccessTokenResponse>())!;
+        using var meClient = factory.NewClient();
+        meClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token.AccessToken);
+        var profile = (await meClient.GetFromJsonAsync<CurrentCustomerResponse>("/api/users/me"))!;
+        return new(profile.Id, email, token.AccessToken, Cookie(login).Value.ToString());
     }
 }
 

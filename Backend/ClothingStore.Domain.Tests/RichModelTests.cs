@@ -99,6 +99,17 @@ public class RichModelTests
         Assert.Equal("Пароль должен быть не короче 8 символов.", Assert.Throws<DomainException>(() => Customer.EnsurePasswordIsAcceptable("secret")).Message);
         var customer = Customer.Register("Аня", new EmailAddress("anya@store.local"), "hash", address: null);
         Assert.Equal("anya@store.local", customer.Email.Value);
+        Assert.Equal(CustomerRole.Customer, customer.Role);
+        customer.GrantAdmin();
+        Assert.True(customer.IsAdmin);
+    }
+
+    [Fact]
+    public void Product_can_keep_a_stable_identifier_for_catalog_seed()
+    {
+        var id = ProductId.From(Guid.Parse("8a1b2c3d-4e5f-6789-abcd-ef0123456789"));
+        var product = Product.Create(id, Draft());
+        Assert.Equal(id, product.Id);
     }
 
     private static ProductDraft DraftWithSizes(params (string Size, int Inventory)[] variants) =>

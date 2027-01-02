@@ -45,7 +45,7 @@ public static class AuthEndpoints
             return Results.BadRequest(new AuthError("Проверьте email, пароль и имя."));
         var customer = await customers.RegisterAsync(
             new RegisterCustomerCommand(request.Name, request.Email, request.Password, null), ct);
-        return Results.Json(new CurrentCustomerResponse(customer.Id, customer.Email, customer.Name), statusCode: 201);
+        return Results.Json(new CurrentCustomerResponse(customer.Id, customer.Email, customer.Name, customer.Role), statusCode: 201);
     }
 
     private static async Task<IResult> Login(LoginCustomerCommand request, AuthService auth,
@@ -77,7 +77,7 @@ public static class AuthEndpoints
         try
         {
             var customer = await customers.GetAsync(id, ct);
-            return Results.Ok(new CurrentCustomerResponse(customer.Id, customer.Email, customer.Name));
+            return Results.Ok(new CurrentCustomerResponse(customer.Id, customer.Email, customer.Name, customer.Role));
         }
         catch (NotFoundException)
         { return Results.Json(new AuthError("Требуется авторизация."), statusCode: 401); }
