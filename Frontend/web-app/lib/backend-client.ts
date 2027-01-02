@@ -1,4 +1,5 @@
 import { catalogAssetOrigin } from "./assets";
+import { sortProductSizes } from "./catalog-sizes";
 import type { Category, Characteristic, Gender, Product, ProductImage, ProductSize, Season, Style } from "./contract";
 
 export type BackendProductDto = {
@@ -28,8 +29,8 @@ type BackendWrite<T> =
   | { status: "offline" }
   | { status: "rejected"; message: string };
 
-const REQUEST_TIMEOUT_MS = 1500;
-const WRITE_TIMEOUT_MS = 5000;
+const REQUEST_TIMEOUT_MS = 5000;
+const WRITE_TIMEOUT_MS = 8000;
 
 export function backendBaseUrl() {
   return process.env.BACKEND_API_URL?.trim().replace(/\/+$/, "") || "http://localhost:5216";
@@ -40,13 +41,16 @@ async function readMessage(response: Response) {
   return payload?.message ?? "Сервер отклонил запрос.";
 }
 
-async function send<T>(path: string, method: string, body?: unknown): Promise<BackendWrite<T>> {
+async function send<T>(path: string, method: string, body?: unknown, token?: string): Promise<BackendWrite<T>> {
   const baseUrl = backendBaseUrl();
+  const headers = new Headers();
+  if (body !== undefined) headers.set("Content-Type", "application/json");
+  if (token) headers.set("Authorization", `Bearer ${token}`);
 
   try {
     const response = await fetch(`${baseUrl}${path}`, {
       method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
       signal: AbortSignal.timeout(method === "GET" ? REQUEST_TIMEOUT_MS : WRITE_TIMEOUT_MS),
@@ -64,18 +68,70 @@ export async function fetchBackendProducts(): Promise<BackendProductDto[] | null
   return result.body as BackendProductDto[];
 }
 
-export function createBackendStyle(input: { name: string; slug: string }) {
-  return send<Style>("/api/styles", "POST", input);
+export async function fetchBackendStyles(): Promise<Style[] | null> {
+  const result = await send<unknown>("/api/styles", "GET");
+  if (result.status !== "ok" || !Array.isArray(result.body)) return null;
+  return result.body as Style[];
 }
 
-export function createBackendCategory(input: { name: string; slug: string; parentId: string | null }) {
-  return send<{ id: string; name: string; slug: string; parentId: string | null }>("/api/categories", "POST", input);
+export async function fetchBackendCategories(): Promise<Category[] | null> {
+  const result = await send<unknown>("/api/categories", "GET");
+  if (result.status !== "ok" || !Array.isArray(result.body)) return null;
+  return result.body as Category[];
 }
 
-export async function upsertBackendProduct(input: UpsertBackendProduct, id?: string): Promise<BackendWrite<BackendProductDto>> {
-  if (!id) return send<BackendProductDto>("/api/products", "POST", input);
+export function createBackendStyle(input: { name: string; slug: string }, token?: string) {
+  return send<Style>("/api/styles", "POST", input, token);
+}
 
-  return send<BackendProductDto>(`/api/products/${id}`, "PUT", input);
+export function createBackendCategory(input: { name: string; slug: string; parentId: string | null }, token?: string) {
+  return send<{ id: string; name: string; slug: string; parentId: string | null }>("/api/categories", "POST", input, token);
+}
+
+export async function upsertBackendProduct(input: UpsertBackendProduct, id?: string, token?: string): Promise<BackendWrite<BackendProductDto>> {
+  if (!id) return send<BackendProductDto>("/api/products", "POST", input, token);
+
+  return send<BackendProductDto>(`/api/products/${id}`, "PUT", input, token);
+}
+
+export async function loginBackendAdmin(email: string, password: string, origin: string) {
+  const baseUrl = backendBaseUrl();
+  const login = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: origin },
+    body: JSON.stringify({ email, password }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  });
+  if (!login.ok) {
+    const payload = await login.json().catch(() => null) as { message?: string } | null;
+    throw new Error(payload?.message ?? "Проверьте электронную почту и пароль.");
+  }
+  const session = await login.json() as { accessToken: string; expiresIn: number };
+  const me = await fetch(`${baseUrl}/api/users/me`, {
+    headers: { Authorization: `Bearer ${session.accessToken}` },
+    cache: "no-store",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!me.ok) throw new Error("Не удалось получить профиль администратора.");
+  const profile = await me.json() as { role?: string };
+  if (profile.role !== "admin") throw new Error("Этот аккаунт не может войти в панель администратора.");
+  return session;
+}
+
+export async function backendAdminProfile(token: string) {
+  const baseUrl = backendBaseUrl();
+  try {
+    const me = await fetch(`${baseUrl}/api/users/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!me.ok) return null;
+    return await me.json() as { id: string; email: string; name: string | null; role: string };
+  } catch {
+    return null;
+  }
 }
 
 function resolveCategory(categoryId: string, categories: Category[]): Category {
@@ -111,7 +167,7 @@ export function mapBackendProduct(item: BackendProductDto, categories: Category[
     images: item.images?.length
       ? [...item.images].sort((first, second) => first.sortOrder - second.sortOrder)
       : [{ url: `${catalogAssetOrigin}/images/catalog/hoodie.webp`, sortOrder: 0 }],
-    sizes: item.sizes?.length ? item.sizes : [{ size: "Единый", inventory: 0 }],
+    sizes: sortProductSizes(item.sizes?.length ? item.sizes : [{ size: "Единый", inventory: 0 }]),
     characteristics: item.characteristics ?? [],
   };
 }

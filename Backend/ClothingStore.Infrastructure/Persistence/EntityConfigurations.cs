@@ -129,6 +129,7 @@ public sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.Property(customer => customer.Email).HasConversion(Conversions.Email).HasMaxLength(200);
         builder.Property(customer => customer.PasswordHash).HasMaxLength(500);
         builder.Property(customer => customer.Address).HasConversion(Conversions.NullableAddress).HasMaxLength(500);
+        builder.Property(customer => customer.Role).HasConversion<string>().HasMaxLength(16);
         builder.HasIndex(customer => customer.Email).IsUnique();
     }
 }

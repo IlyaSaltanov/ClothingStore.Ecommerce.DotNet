@@ -27,7 +27,7 @@ builder.Services.AddCors(options =>
 });
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
     options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
 });
@@ -42,6 +42,12 @@ if (builder.Configuration.GetValue("Database:ApplyMigrationsOnStartup", true))
     var database = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     database.Database.Migrate();
     await CatalogTaxonomySeed.ApplyAsync(database);
+    await CatalogProductSeed.ApplyAsync(database, builder.Configuration);
+    await AdminAccountSeed.ApplyAsync(
+        database,
+        scope.ServiceProvider.GetRequiredService<ClothingStore.Application.Identity.IPasswordHasher>(),
+        builder.Configuration,
+        scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("AdminAccountSeed"));
 }
 
 app.UseForwardedHeaders();

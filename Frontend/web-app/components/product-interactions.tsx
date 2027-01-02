@@ -7,6 +7,7 @@ import Image from "next/image";
 import { useState } from "react";
 import { imageSource } from "../lib/assets";
 import type { ProductImage, ProductSize } from "../lib/contract";
+import { sortProductSizes } from "../lib/catalog-sizes";
 
 export function ProductGallery({ images, name }: { images: ProductImage[]; name: string }) {
   const [active, setActive] = useState(0);
@@ -61,12 +62,13 @@ export function SizePicker({ sizes, productId, available }: { available: boolean
     }
   }
 
-  const inStock = sizes.some(({ inventory }) => inventory > 0);
+  const orderedSizes = sortProductSizes(sizes);
+  const inStock = orderedSizes.some(({ inventory }) => inventory > 0);
   return (
     <div className="size-picker">
       <h2>Размеры</h2>
       <div className="size-list" role="group" aria-label="Размеры товара">
-        {sizes.map(({ size, inventory }, index) => (
+        {orderedSizes.map(({ size, inventory }, index) => (
           <button className="chip" type="button" key={`${size}-${index}`} disabled={!inventory} aria-pressed={selected === size} onClick={() => { setSelected(size); setMessage(""); }} title={!inventory ? "Нет в наличии" : undefined}>{size}</button>
         ))}
       </div>

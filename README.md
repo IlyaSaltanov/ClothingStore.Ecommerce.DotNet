@@ -28,7 +28,7 @@
 
 ## 🐳 Запуск всего проекта в Docker
 
-Скопируйте `.env.example` в `.env` и заполните `AUTH_SIGNING_KEY_BASE64` случайным ключом не короче 32 байт в Base64. Сгенерировать ключ можно командой `openssl rand -base64 32`. Если открываете магазин по другому адресу или порту, укажите его origin в `AUTH_ALLOWED_ORIGIN`, например `http://localhost:8080`.
+Копирую `.env.example` в `.env` и заполняю `AUTH_SIGNING_KEY_BASE64`, `POSTGRES_PASSWORD`, `ADMIN_EMAIL` и `ADMIN_PASSWORD`. Ключ подписи делаю случайным и не короче 32 байт в Base64: `openssl rand -base64 32`. Для локального запуска ставлю `AUTH_ALLOWED_ORIGIN=http://localhost` и `AUTH_COOKIE_SECURE=false`. На сервере origin магазина – `https://shop.saltanovilya.ru`.
 
 Запустите проект из корня репозитория.
 
@@ -38,14 +38,11 @@ docker compose up --build
 
 ### Сервисы в `docker-compose.yml`
 
-- **`gateway`** (`nginx:1.27-alpine`) — единая точка входа для всего приложения. Локально слушает порт `80` (его добавляет `docker-compose.override.yml`). Сертификат не выпускает: на сервере HTTPS делает уже запущенный Caddy, см. `deploy/SERVER.md`.
-  - `/` → лендинг (`landing`)
-  - `/shop` и `/shop/admin` → витрина и админ-панель (`web-app`)
-  - `/api/*`, `/swagger`, `/health` → ASP.NET Core Web API (`api`)
-- **`landing`** (Next.js 16 standalone) — лендинг.
-- **`web-app`** (Next.js 16 standalone) — каталог, карточки товаров и админ-панель. Подключён к `.NET api` через `BACKEND_API_URL` (`GET /api/products`, `POST /api/products` с синхронизацией товаров в PostgreSQL) с fallback и расширенными атрибутами из `clothingstore-mock-db`.
-- **`api`** (ASP.NET Core 10) — REST API с автоматическим применением EF Core миграций при старте. Локально также доступен напрямую на порту `5216`.
-- **`postgres`** (PostgreSQL 16) — база данных с постоянным хранением в volume `clothingstore-pg`. Локально порт `5433`, на сервере наружу не публикуется.
+- **`landing`** (Next.js 16 standalone) – лендинг.
+- **`web-app`** (Next.js 16 standalone) – каталог, карточки товаров и админ-панель. Каталог, стили и категории читаются из `.NET api` и PostgreSQL. Серверные маршруты витрины живут под `/shop/api`.
+- **`api`** (ASP.NET Core 10) – REST API с автоматическим применением EF Core миграций при старте. В пустую базу записываются 11 демонстрационных товаров, администратор создаётся из `.env`. Локально также доступен напрямую на порту `5216`.
+- **`postgres`** (PostgreSQL 16) – база данных с постоянным хранением в volume `clothingstore-pg`. Локально порт `5433`, на сервере наружу не публикую.
+- **`gateway`** (`nginx:1.27-alpine`) – только локальная точка входа из `docker-compose.override.yml`. На сервере пути разводит Caddy, см. [DEPLOY.md](DEPLOY.md).
 
 ### Адреса после запуска
 
@@ -54,11 +51,11 @@ docker compose up --build
 | Лендинг | http://localhost |
 | Витрина магазина | http://localhost/shop |
 | Личный кабинет покупателя | http://localhost/shop/account |
-| Панель администратора (`admin@store.local` / `secret`) | http://localhost/shop/admin |
+| Панель администратора (учётка из `ADMIN_EMAIL` / `ADMIN_PASSWORD`) | http://localhost/shop/admin |
 | Swagger UI (.NET API) | http://localhost/swagger |
 | Healthcheck API + БД | http://localhost/health |
 
-Локальная команда `docker compose up --build` сама подхватывает `docker-compose.override.yml` и открывает порты `80`, `5216` и `5433`. На сервере этот файл не используется.
+Локальная команда `docker compose up --build` сама подхватывает `docker-compose.override.yml` и открывает порты `80`, `5216` и `5433`. На сервере этот файл не использую. Ручной деплой за уже работающим Caddy описал в [DEPLOY.md](DEPLOY.md).
 
 ---
 

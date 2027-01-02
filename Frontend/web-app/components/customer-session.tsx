@@ -91,7 +91,9 @@ export function useCustomerSession() {
   return session;
 }
 
-export function AccountLink() {
+export function AccountLink({ adminSignedIn = false }: { adminSignedIn?: boolean }) {
   const { session } = useCustomerSession();
-  return <Link className="button button-outline app-account" href="/account">{session ? "Профиль" : "Войти"}</Link>;
+  if (session) return <Link className="button button-outline app-account" href="/account">Профиль</Link>;
+  if (adminSignedIn) return <Link className="button button-outline app-account" href="/admin">Админ</Link>;
+  return <Link className="button button-outline app-account" href="/account">Войти</Link>;
 }

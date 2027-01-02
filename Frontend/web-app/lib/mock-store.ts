@@ -10,7 +10,7 @@ import type {
   Product, ProductCard, ProductImage, ProductSize, Season, Style,
 } from "./contract";
 import { imageSource } from "./assets";
-import { mapBackendProduct, createBackendCategory, createBackendStyle, fetchBackendProducts, mergeProductsWithBackend, upsertBackendProduct } from "./backend-client";
+import { mapBackendProduct, createBackendCategory, createBackendStyle, fetchBackendCategories, fetchBackendProducts, fetchBackendStyles, mergeProductsWithBackend, upsertBackendProduct } from "./backend-client";
 import { discountPercent, seedCategories, seedPopularity, seedProducts, seedStyles } from "./seed";
 
 type Store = { styles: Style[]; categories: Category[]; products: Product[] };
@@ -103,11 +103,16 @@ async function loadSnapshot(): Promise<StoreSnapshot> {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
 
-  const backendProducts = await fetchBackendProducts();
-  if (!backendProducts && process.env.BACKEND_API_URL?.trim()) {
+  const backendConfigured = Boolean(process.env.BACKEND_API_URL?.trim());
+  const [backendProducts, backendStyles, backendCategories] = await Promise.all([
+    fetchBackendProducts(),
+    backendConfigured ? fetchBackendStyles() : Promise.resolve(null),
+    backendConfigured ? fetchBackendCategories() : Promise.resolve(null),
+  ]);
+  if (backendConfigured && (!backendProducts || !backendStyles || !backendCategories)) {
     fail(503, "Каталог временно недоступен. Повторите запрос.");
   }
-  const backendKey = JSON.stringify(backendProducts);
+  const backendKey = JSON.stringify({ backendProducts, backendStyles, backendCategories });
   const key = `${fileKey}::${backendKey}`;
 
   if (mockRuntime.snapshot?.key === key && mockRuntime.snapshot.online === (backendProducts !== null)) {
@@ -117,7 +122,10 @@ async function loadSnapshot(): Promise<StoreSnapshot> {
   const baseStore = exists
     ? JSON.parse(await readFile(/* turbopackIgnore: true */ storePath, "utf8")) as Store
     : { styles: [...seedStyles], categories: [...seedCategories], products: [...seedProducts] };
-  const store = mergeProductsWithBackend(baseStore, backendProducts);
+  const taxonomyStore = backendStyles && backendCategories
+    ? { ...baseStore, styles: backendStyles, categories: backendCategories }
+    : baseStore;
+  const store = mergeProductsWithBackend(taxonomyStore, backendProducts);
   const snapshot = { ...buildSnapshot(key, store), online: backendProducts !== null };
   mockRuntime.snapshot = snapshot;
   return snapshot;
@@ -465,7 +473,13 @@ export function authenticated(token?: string | null) {
   return exp > Date.now() / 1000;
 }
 
-export function requireAdmin(token?: string | null) {
+export async function requireAdmin(token?: string | null) {
+  if (process.env.BACKEND_API_URL?.trim()) {
+    const { backendAdminProfile } = await import("./backend-client");
+    const profile = token ? await backendAdminProfile(token) : null;
+    if (profile?.role !== "admin") fail(401, "Войдите в панель администратора.");
+    return;
+  }
   if (!authenticated(token)) fail(401, "Войдите в панель администратора.");
 }
 
@@ -478,12 +492,12 @@ function readTaxonomy(value: unknown) {
 }
 
 export async function createStyle(token: string | undefined, value: unknown) {
-  requireAdmin(token);
+  await requireAdmin(token);
   const input = readTaxonomy(value);
   if ((await getSnapshot()).store.styles.some(({ slug }) => slug === input.slug)) {
     fail(409, "Стиль с таким адресом уже существует.", "slug");
   }
-  const remote = await createBackendStyle(input);
+  const remote = await createBackendStyle(input, token);
   if (remote.status === "offline" && process.env.BACKEND_API_URL?.trim()) fail(503, "Сервер недоступен. Стиль не сохранён.");
   if (remote.status === "rejected") fail(409, remote.message, "slug");
   return changeStore((store) => {
@@ -495,14 +509,14 @@ export async function createStyle(token: string | undefined, value: unknown) {
 }
 
 export async function createCategory(token: string | undefined, value: unknown) {
-  requireAdmin(token);
+  await requireAdmin(token);
   const input = readTaxonomy(value);
   const body = object(value);
   const parentId = body.parentId == null ? null : uuid(body.parentId, "parentId");
   const snapshot = await getSnapshot();
   if (parentId && !snapshot.store.categories.some(({ id }) => id === parentId)) fail(404, "Родительская категория не найдена.", "parentId");
   if (snapshot.store.categories.some(({ slug }) => slug === input.slug)) fail(409, "Категория с таким адресом уже существует.", "slug");
-  const remote = await createBackendCategory({ ...input, parentId });
+  const remote = await createBackendCategory({ ...input, parentId }, token);
   if (remote.status === "offline" && process.env.BACKEND_API_URL?.trim()) fail(503, "Сервер недоступен. Категория не сохранена.");
   if (remote.status === "rejected") fail(remote.message.includes("уже существует") ? 409 : 400, remote.message, "slug");
   return changeStore((store) => {
@@ -515,7 +529,7 @@ export async function createCategory(token: string | undefined, value: unknown) 
 }
 
 export async function listAdminProducts(token: string | undefined, query: URLSearchParams, origin?: string) {
-  requireAdmin(token);
+  await requireAdmin(token);
   const search = query.get("name")?.trim().toLowerCase();
   const products = (await getSnapshot()).store.products.filter(product =>
     (!search || product.name.toLowerCase().includes(search)) &&
@@ -545,7 +559,7 @@ function characteristic(value: unknown): Characteristic {
 }
 
 export async function saveProduct(token: string | undefined, value: unknown, id?: string, origin?: string) {
-  requireAdmin(token);
+  await requireAdmin(token);
   const body = object(value);
   const name = label(body.name, "name");
   const shortDescription = label(body.shortDescription, "shortDescription");
@@ -578,7 +592,7 @@ export async function saveProduct(token: string | undefined, value: unknown, id?
 
   const remote = await upsertBackendProduct({
     name, shortDescription, description, price, oldPrice, isNew, gender, season, color, categoryId, styleIds, images, sizes, characteristics,
-  }, normalizedId);
+  }, normalizedId, token);
   if (remote.status === "rejected") fail(400, remote.message);
   if (remote.status === "ok") {
     return withImageOrigin(mapBackendProduct(remote.body, currentSnapshot.store.categories, currentSnapshot.store.styles), origin);

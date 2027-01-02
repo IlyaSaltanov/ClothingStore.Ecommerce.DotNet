@@ -26,7 +26,10 @@ public static class AuthSetup
         builder.Services.AddSingleton(provider => new SessionPolicy(TimeSpan.FromDays(
             provider.GetRequiredService<IOptions<AuthOptions>>().Value.RefreshDays)));
         builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
-        builder.Services.AddAuthorization();
+        builder.Services.AddAuthorization(options =>
+        {
+            options.AddPolicy("Admin", policy => policy.RequireRole("admin"));
+        });
         builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
             .Configure<IOptions<AuthOptions>>((jwt, auth) =>
             {
@@ -37,6 +40,8 @@ public static class AuthSetup
                     ValidateAudience = true, ValidAudience = auth.Value.Audience,
                     ValidateLifetime = true, RequireExpirationTime = true,
                     ValidateIssuerSigningKey = true,
+                    RoleClaimType = "role",
+                    NameClaimType = "sub",
                     IssuerSigningKey = new SymmetricSecurityKey(
                         Convert.FromBase64String(auth.Value.SigningKeyBase64)),
                     ValidAlgorithms = [SecurityAlgorithms.HmacSha256], ClockSkew = TimeSpan.Zero

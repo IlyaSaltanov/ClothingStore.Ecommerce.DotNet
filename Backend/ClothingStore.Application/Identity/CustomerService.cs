@@ -13,7 +13,7 @@ public interface IPasswordHasher
 
 public sealed record RegisterCustomerCommand(string? Name, string Email, string Password, string? Address);
 public sealed record LoginCustomerCommand(string Email, string Password);
-public sealed record CustomerDetails(Guid Id, string? Name, string Email, string? Address, DateTimeOffset CreatedAt);
+public sealed record CustomerDetails(Guid Id, string? Name, string Email, string? Address, string Role, DateTimeOffset CreatedAt);
 
 public sealed class CustomerService(ICustomerRepository customers, IPasswordHasher passwords, IUnitOfWork unitOfWork)
 {
@@ -48,5 +48,5 @@ public sealed class CustomerService(ICustomerRepository customers, IPasswordHash
     }
 
     private static CustomerDetails ToDetails(Customer customer) =>
-        new(customer.Id.Value, customer.Name, customer.Email.Value, customer.Address?.Line, customer.CreatedAt);
+        new(customer.Id.Value, customer.Name, customer.Email.Value, customer.Address?.Line, CustomerRoles.Format(customer.Role), customer.CreatedAt);
 }

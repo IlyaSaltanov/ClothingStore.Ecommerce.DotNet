@@ -11,7 +11,7 @@ type Item = {
   price: number; name: string; image?: string;
 };
 type Cart = { items: Item[] };
-type Order = { id: string; status: string; total: number; address: string; lines: Pick<Item, "size" | "quantity">[] };
+type Order = { id: string; status: string; total: number; address: string; lines: Pick<Item, "name" | "size" | "quantity">[] };
 type Checkout = { order: Order; paymentId: string };
 
 export default function CartPage() {
@@ -119,7 +119,7 @@ function Basket({ customerId }: { customerId: string }) {
     {orders.map(order => <section className="order-row" key={order.id}>
       <h3>Заказ № {order.id.slice(0, 8)} · {rubles(order.total)}</h3>
       <p>{order.address}</p>
-      <p>{order.lines.map(line => `Размер ${line.size} × ${line.quantity}`).join(" · ")}</p>
+      <p>{order.lines.map(line => `${line.name || "Товар"} · размер ${line.size} × ${line.quantity}`).join(" · ")}</p>
       {order.status === "pending" ? <>
         <p>Ожидает оплаты · Тестовая оплата без списания денег</p>
         <div className="form-actions">

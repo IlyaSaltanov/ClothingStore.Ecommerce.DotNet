@@ -1,0 +1,15 @@
+# Caddy на хосте ходит на loopback-порты. Снаружи их не публикую.
+# Запуск:
+#   docker compose -f docker-compose.yml -f docker-compose.server.yml -f docker-compose.server.loopback.yml up -d --build
+services:
+  api:
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  web-app:
+    ports:
+      - "127.0.0.1:3001:3001"
+
+  landing:
+    ports:
+      - "127.0.0.1:3002:3002"

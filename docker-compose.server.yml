@@ -1,9 +1,27 @@
-# Сервер, где 80/443 уже заняты Caddy проекта audio-recorder.
-# Публичных портов нет. Caddy ходит в контейнер clothingstore-gateway по сети web.
+# Сервер, где 80/443 уже заняты внешним Caddy.
+# Публичных портов нет. Caddy ходит в api, web-app и landing по общей сети web.
+# PostgreSQL оставляю только во внутренней сети проекта.
+# Вариант с публикацией на 127.0.0.1 включаю файлом docker-compose.server.loopback.yml.
 services:
-  gateway:
-    container_name: clothingstore-gateway
+  api:
+    container_name: clothingstore-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Auth__CookieSecure: "true"
     networks:
+      - clothingstore
+      - web
+
+  web-app:
+    container_name: clothingstore-web
+    networks:
+      - clothingstore
+      - web
+
+  landing:
+    container_name: clothingstore-landing
+    networks:
+      - clothingstore
       - web
 
 networks:

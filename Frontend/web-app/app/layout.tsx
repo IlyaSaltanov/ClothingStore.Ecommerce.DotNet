@@ -4,6 +4,7 @@ import { Suspense, type ReactNode } from "react";
 import { CatalogSearch, SearchForm } from "../components/catalog-search";
 import { AccountLink, CustomerSessionProvider } from "../components/customer-session";
 import { Wordmark } from "../components/shop";
+import { adminToken, isAdminSession } from "../lib/admin-session";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -11,12 +12,13 @@ export const metadata: Metadata = {
   description: "Одежда, кроссовки и аксессуары. Выберите свой стиль и посмотрите вещи в наличии.",
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH?.trim().replace(/\/+$/, "") || "";
   const landingUrl =
     process.env.LANDING_URL?.trim() ||
     process.env.NEXT_PUBLIC_LANDING_URL?.trim() ||
     (basePath ? "/" : "http://localhost:3002");
+  const adminSignedIn = await isAdminSession(await adminToken());
   return (
     <html lang="ru">
       <body>
@@ -29,7 +31,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               <nav className="shop-links" aria-label="Покупки">
                 <Link href="/outfit">Образ</Link>
                 <Link href="/cart">Корзина</Link>
-                <AccountLink />
+                <AccountLink adminSignedIn={adminSignedIn} />
               </nav>
             </div>
           </header>

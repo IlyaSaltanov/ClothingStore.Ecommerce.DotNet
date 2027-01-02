@@ -61,17 +61,22 @@ export async function POST(request: NextRequest) {
     const result = await response.json().catch(() => null);
     if (!response.ok) return Response.json({ message: result?.message || "Не удалось выполнить операцию." }, { status: response.status });
     if (!result) throw new Error();
-    if (action === "cart" && result.items.length) {
+    if ((action === "cart" && result.items.length) || action === "orders" || action === "checkout" || action === "pay" || action === "cancel") {
       const products = await fetchBackendProducts();
       if (!products) throw new Error();
       const byId = new Map(products.map(product => [product.id, product]));
-      for (const line of result.items) {
+      const enrich = (line: { productId: string; name?: string; image?: string; price?: number; inventory?: number; size: string }) => {
         const product = byId.get(line.productId);
-        line.name = product?.name ?? "Товар недоступен";
-        line.image = product?.images[0]?.url;
-        line.price = product?.price ?? 0;
-        line.inventory = product?.sizes.find(entry => entry.size === line.size)?.inventory ?? 0;
-      }
+        line.name = line.name || product?.name || "Товар недоступен";
+        if (action === "cart") {
+          line.image = product?.images[0]?.url;
+          line.price = product?.price ?? 0;
+          line.inventory = product?.sizes.find(entry => entry.size === line.size)?.inventory ?? 0;
+        }
+      };
+      if (action === "cart") for (const line of result.items) enrich(line);
+      const orders = action === "orders" ? result : action === "checkout" ? [result.order] : result.lines ? [result] : [];
+      for (const order of orders) for (const line of order.lines ?? []) enrich(line);
     }
     return Response.json(result, { status: response.status, headers: { "Cache-Control": "no-store" } });
   } catch {

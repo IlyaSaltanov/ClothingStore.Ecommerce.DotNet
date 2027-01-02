@@ -18,7 +18,7 @@ public static class Endpoints
         {
             var style = await taxonomy.CreateStyleAsync(command, cancellationToken);
             return Results.Created($"/api/styles/{style.Id}", style);
-        });
+        }).RequireAuthorization("Admin");
 
         app.MapGet("/api/categories", async (TaxonomyService taxonomy, CancellationToken cancellationToken) =>
             Results.Ok(await taxonomy.ListCategoriesAsync(cancellationToken)));
@@ -27,7 +27,7 @@ public static class Endpoints
         {
             var category = await taxonomy.CreateCategoryAsync(command, cancellationToken);
             return Results.Created($"/api/categories/{category.Id}", category);
-        });
+        }).RequireAuthorization("Admin");
 
         app.MapGet("/api/products", async (ProductService products, CancellationToken cancellationToken) =>
             Results.Ok(await products.ListAsync(cancellationToken)));
@@ -39,10 +39,10 @@ public static class Endpoints
         {
             var product = await products.CreateAsync(command, cancellationToken);
             return Results.Created($"/api/products/{product.Id}", product);
-        });
+        }).RequireAuthorization("Admin");
 
         app.MapPut("/api/products/{id:guid}", async (Guid id, UpsertProductCommand command, ProductService products, CancellationToken cancellationToken) =>
-            Results.Ok(await products.UpdateAsync(id, command, cancellationToken)));
+            Results.Ok(await products.UpdateAsync(id, command, cancellationToken))).RequireAuthorization("Admin");
 
         app.MapPost("/api/customers", async (RegisterCustomerCommand command, CustomerService customers, CancellationToken cancellationToken) =>
         {

@@ -35,9 +35,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const response = await fetch(`${baseUrl}/api/auth/${action}`, {
       ...options, method: "POST", headers: upstreamHeaders, body,
     });
+    const https = request.nextUrl.protocol === "https:" || request.headers.get("x-forwarded-proto") === "https";
     for (const cookie of response.headers.getSetCookie()) {
       if (cookie.startsWith(`${refreshCookie}=`)) {
-        headers.append("Set-Cookie", cookie.replace(/;\s*path=\/api\/auth(?=;|$)/i, `; Path=${customerAuthPath}`));
+        let rewritten = cookie.replace(/;\s*path=\/api\/auth(?=;|$)/i, `; Path=${customerAuthPath}`);
+        if (https && !/;\s*secure/i.test(rewritten)) rewritten += "; Secure";
+        headers.append("Set-Cookie", rewritten);
       }
     }
 

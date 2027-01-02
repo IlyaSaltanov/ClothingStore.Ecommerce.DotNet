@@ -1,5 +1,6 @@
 # Подхватывается автоматически командой `docker compose up` на локальной машине.
-# На сервере этот файл не используют: там явно указывают docker-compose.server.yml.
+# Nginx здесь нужен только чтобы localhost открывал лендинг, витрину и API одной точкой.
+# На сервере этот файл не использую: пути разводит Caddy.
 services:
   postgres:
     ports:
@@ -10,5 +11,24 @@ services:
       - "${API_PORT:-5216}:8080"
 
   gateway:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     ports:
       - "${APP_PORT:-80}:80"
+    depends_on:
+      landing:
+        condition: service_healthy
+      web-app:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - clothingstore

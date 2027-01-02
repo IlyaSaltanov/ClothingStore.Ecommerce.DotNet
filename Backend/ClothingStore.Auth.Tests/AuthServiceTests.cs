@@ -40,7 +40,7 @@ public sealed class AuthServiceTests
     }
     private sealed class Issuer : IAccessTokenIssuer
     {
-        public AccessTokenResponse Issue(Guid id) => new("test-access-for-" + id, "Bearer", 900);
+        public AccessTokenResponse Issue(Guid id, string role) => new("test-access-for-" + id + "-" + role, "Bearer", 900);
     }
     private sealed class Setup
     {

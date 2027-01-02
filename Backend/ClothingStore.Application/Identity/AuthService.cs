@@ -1,7 +1,7 @@
 namespace ClothingStore.Application.Identity;
 
 public sealed record AccessTokenResponse(string AccessToken, string TokenType, int ExpiresIn);
-public sealed record CurrentCustomerResponse(Guid Id, string Email, string? Name);
+public sealed record CurrentCustomerResponse(Guid Id, string Email, string? Name, string Role);
 // Внутренний результат. В JSON передаётся только Access, RawRefresh — только в cookie.
 public sealed record AuthResult(AccessTokenResponse Access, string RawRefresh, DateTimeOffset ExpiresAt);
 public sealed record SessionOwner(Guid CustomerId, DateTimeOffset ExpiresAt);
@@ -9,7 +9,7 @@ public sealed record SessionPolicy(TimeSpan Lifetime);
 
 public interface IAccessTokenIssuer
 {
-    AccessTokenResponse Issue(Guid customerId);
+    AccessTokenResponse Issue(Guid customerId, string role);
 }
 
 public interface IRefreshTokenCodec
@@ -35,7 +35,7 @@ public sealed class AuthService(CustomerService customers, ISessionStore session
         var expires = now.Add(policy.Lifetime);
         var raw = codec.Generate();
         await sessions.AddAsync(customer.Id, codec.Hash(raw), now, expires, ct);
-        return new(issuer.Issue(customer.Id), raw, expires);
+        return new(issuer.Issue(customer.Id, customer.Role), raw, expires);
     }
 
     public async Task<AuthResult> RefreshAsync(string? raw, CancellationToken ct)
@@ -45,7 +45,8 @@ public sealed class AuthService(CustomerService customers, ISessionStore session
         var next = codec.Generate();
         var owner = await sessions.RotateAsync(codec.Hash(raw), codec.Hash(next), clock.GetUtcNow(), ct)
             ?? throw new UnauthorizedException("Сессия недействительна. Войдите снова.");
-        return new(issuer.Issue(owner.CustomerId), next, owner.ExpiresAt);
+        var customer = await customers.GetAsync(owner.CustomerId, ct);
+        return new(issuer.Issue(customer.Id, customer.Role), next, owner.ExpiresAt);
     }
 
     public async Task LogoutAsync(string? raw, CancellationToken ct)

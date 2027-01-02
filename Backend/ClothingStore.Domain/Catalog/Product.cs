@@ -61,6 +61,13 @@ public sealed class Product : AggregateRoot<ProductId>
         return product;
     }
 
+    public static Product Create(ProductId id, ProductDraft draft)
+    {
+        var product = Create(draft);
+        product.Id = id;
+        return product;
+    }
+
     public void Edit(ProductDraft draft) => Apply(draft);
 
     public int Available(SizeLabel size) => FindVariant(size).Stock.Value;
