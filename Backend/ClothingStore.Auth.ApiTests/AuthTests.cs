@@ -12,6 +12,7 @@ using ClothingStore.Domain.Common;
 using ClothingStore.Domain.ValueObjects;
 using ClothingStore.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.Net.Http.Headers;
@@ -324,6 +325,70 @@ public sealed class AuthTests(AuthFactory factory) : IClassFixture<AuthFactory>
         Assert.Equal(HttpStatusCode.OK, me.StatusCode);
         var profile = await me.Content.ReadFromJsonAsync<CurrentCustomerResponse>();
         Assert.Equal("admin", profile!.Role);
+    }
+
+    [Fact]
+    public async Task Demo_catalog_seed_does_not_overwrite_existing_products()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
+        await CatalogTaxonomySeed.ApplyAsync(db);
+        await CatalogProductSeed.ApplyAsync(db, configuration);
+        var product = await db.Products
+            .Include(item => item.Styles)
+            .Include(item => item.Images)
+            .Include(item => item.Variants)
+            .Include(item => item.Characteristics)
+            .FirstAsync(item => item.Name != "Кроссовки «Nova»");
+        var original = new ClothingStore.Domain.Catalog.ProductDraft(
+            product.Name,
+            product.ShortDescription,
+            product.Description,
+            product.Price.Amount,
+            product.OldPrice?.Amount,
+            product.IsNew,
+            product.Gender,
+            product.Season,
+            product.Color,
+            product.CategoryId,
+            product.Styles.Select(style => style.StyleId).ToArray(),
+            product.Images.Select(image => new ClothingStore.Domain.Catalog.ImageDraft(image.Url.Value, image.SortOrder)).ToArray(),
+            product.Variants.Select(variant => new ClothingStore.Domain.Catalog.VariantDraft(variant.Size.Value, variant.Stock.Value)).ToArray(),
+            product.Characteristics.Select(item => new ClothingStore.Domain.Catalog.CharacteristicDraft(item.Name, item.Value)).ToArray());
+        product.Edit(original with { Name = "Товар после правки админки" });
+        await db.SaveChangesAsync();
+
+        await CatalogProductSeed.ApplyAsync(db, configuration);
+        await db.Entry(product).ReloadAsync();
+        Assert.Equal("Товар после правки админки", product.Name);
+        product.Edit(original);
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task Order_history_includes_product_names()
+    {
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await CatalogTaxonomySeed.ApplyAsync(db);
+            await CatalogProductSeed.ApplyAsync(db, scope.ServiceProvider.GetRequiredService<IConfiguration>());
+        }
+
+        var customer = await LoginNewUser();
+        using var client = factory.NewClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", customer.Access);
+        using var added = await client.PostAsJsonAsync($"/api/carts/{customer.UserId}/items",
+            new { productId = Guid.Parse("8a1b2c3d-4e5f-6789-abcd-ef0123456789"), size = "41", quantity = 1 });
+        Assert.Equal(HttpStatusCode.OK, added.StatusCode);
+        using var checkout = await client.PostAsJsonAsync("/api/checkouts",
+            new { customerId = customer.UserId, address = "Москва, Мира, 1", method = "card" });
+        Assert.Equal(HttpStatusCode.Created, checkout.StatusCode);
+        using var orders = await client.GetAsync($"/api/customers/{customer.UserId}/orders");
+        Assert.Equal(HttpStatusCode.OK, orders.StatusCode);
+        using var json = JsonDocument.Parse(await orders.Content.ReadAsStringAsync());
+        Assert.Equal("Кроссовки «Nova»", json.RootElement[0].GetProperty("lines")[0].GetProperty("name").GetString());
     }
 
     [Fact]

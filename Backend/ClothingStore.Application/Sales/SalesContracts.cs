@@ -7,7 +7,7 @@ public sealed record CompletePaymentCommand(string TransactionId);
 
 public sealed record CartItemDetails(Guid ProductId, string Size, int Quantity);
 public sealed record CartDetails(Guid CustomerId, IReadOnlyList<CartItemDetails> Items);
-public sealed record OrderLineDetails(Guid ProductId, string Size, int Quantity, decimal UnitPrice, decimal LineTotal);
+public sealed record OrderLineDetails(Guid ProductId, string Name, string Size, int Quantity, decimal UnitPrice, decimal LineTotal);
 public sealed record OrderDetails(
     Guid Id,
     Guid CustomerId,

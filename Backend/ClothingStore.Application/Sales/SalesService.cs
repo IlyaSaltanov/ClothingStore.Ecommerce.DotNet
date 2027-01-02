@@ -104,7 +104,7 @@ public sealed class CheckoutService(
         await orders.AddAsync(order, cancellationToken);
         await payments.AddAsync(payment, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return new CheckoutDetails(OrderMapper.ToDetails(order), payment.Id.Value, payment.Status.ToString().ToLowerInvariant());
+        return new CheckoutDetails(await ToDetailsAsync(order, cancellationToken), payment.Id.Value, payment.Status.ToString().ToLowerInvariant());
     }
 
     public async Task<OrderDetails> PayAsync(Guid paymentId, CompletePaymentCommand command, CancellationToken cancellationToken)
@@ -117,7 +117,7 @@ public sealed class CheckoutService(
         payment.Complete(command.TransactionId);
         order.MarkPaid(payment.Amount);
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return OrderMapper.ToDetails(order);
+        return await ToDetailsAsync(order, cancellationToken);
     }
 
     public async Task<OrderDetails> CancelAsync(Guid orderId, CancellationToken cancellationToken)
@@ -139,26 +139,43 @@ public sealed class CheckoutService(
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return OrderMapper.ToDetails(order);
+        return await ToDetailsAsync(order, cancellationToken);
     }
 
     public async Task<OrderDetails> GetAsync(Guid orderId, CancellationToken cancellationToken)
     {
         var order = await orders.FindAsync(OrderId.From(orderId), cancellationToken)
             ?? throw new NotFoundException("Заказ не найден.");
-        return OrderMapper.ToDetails(order);
+        return await ToDetailsAsync(order, cancellationToken);
     }
 
     public async Task<IReadOnlyList<OrderDetails>> ListByCustomerAsync(Guid customerId, CancellationToken cancellationToken)
     {
         var ordersOfCustomer = await orders.ListByCustomerAsync(CustomerId.From(customerId), cancellationToken);
-        return ordersOfCustomer.Select(OrderMapper.ToDetails).ToArray();
+        var details = new List<OrderDetails>(ordersOfCustomer.Count);
+        foreach (var order in ordersOfCustomer)
+            details.Add(await ToDetailsAsync(order, cancellationToken));
+        return details;
+    }
+
+    private async Task<OrderDetails> ToDetailsAsync(Order order, CancellationToken cancellationToken)
+    {
+        var names = new Dictionary<Guid, string>();
+        foreach (var line in order.Lines)
+        {
+            if (names.ContainsKey(line.ProductId.Value))
+                continue;
+            var product = await products.FindAsync(line.ProductId, cancellationToken);
+            names[line.ProductId.Value] = product?.Name ?? "Товар недоступен";
+        }
+
+        return OrderMapper.ToDetails(order, names);
     }
 }
 
 public static class OrderMapper
 {
-    public static OrderDetails ToDetails(Order order) => new(
+    public static OrderDetails ToDetails(Order order, IReadOnlyDictionary<Guid, string> names) => new(
         order.Id.Value,
         order.CustomerId.Value,
         order.Status.ToString().ToLowerInvariant(),
@@ -168,6 +185,7 @@ public static class OrderMapper
         order.PaidAt,
         order.Lines.Select(line => new OrderLineDetails(
             line.ProductId.Value,
+            names.GetValueOrDefault(line.ProductId.Value, "Товар недоступен"),
             line.Size.Value,
             line.Quantity,
             line.UnitPrice.Amount,

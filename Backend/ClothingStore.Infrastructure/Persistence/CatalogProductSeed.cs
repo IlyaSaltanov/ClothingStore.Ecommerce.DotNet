@@ -17,6 +17,7 @@ public static class CatalogProductSeed
     {
         if (string.Equals(configuration["Catalog:SeedDemoProducts"], "false", StringComparison.OrdinalIgnoreCase))
             return;
+        // Сид идемпотентен: если в базе уже есть хотя бы один товар, админские правки не трогаем.
         if (await db.Products.AnyAsync(cancellationToken))
             return;
         if (!await db.Styles.AnyAsync(cancellationToken) || !await db.Categories.AnyAsync(cancellationToken))
